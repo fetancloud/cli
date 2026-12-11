@@ -12,6 +12,7 @@ export async function runCommand(command: string[]) {
 	const envMap = await resolveEnvMap(api, applicationId);
 	const child = spawn(executable, command.slice(1), {
 		stdio: "inherit",
+		shell: process.platform === "win32",
 		env: { ...process.env, ...envMap },
 	});
 

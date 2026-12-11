@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { styleText } from "node:util";
 import { autocomplete, confirm, isCancel } from "@clack/prompts";
 
@@ -122,4 +123,19 @@ export async function readStdin() {
 	return Buffer.concat(chunks)
 		.toString("utf8")
 		.replace(/\r?\n$/, "");
+}
+
+export function openUrl(url: string) {
+	const command =
+		process.platform === "darwin"
+			? { bin: "open", args: [url] }
+			: process.platform === "win32"
+				? { bin: "cmd", args: ["/c", "start", "", url] }
+				: { bin: "xdg-open", args: [url] };
+	const child = spawn(command.bin, command.args, {
+		stdio: "ignore",
+		detached: true,
+	});
+	child.on("error", () => {});
+	child.unref();
 }

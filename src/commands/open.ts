@@ -1,6 +1,5 @@
-import open from "open";
 import { type Application, linked, send } from "#/api";
-import { CliError, isJson, printJson } from "#/cli";
+import { CliError, isJson, openUrl, printJson } from "#/cli";
 
 export async function openApplication() {
 	const { api, applicationId } = await linked();
@@ -13,9 +12,9 @@ export async function openApplication() {
 	const url = `https://${hostname}`;
 	if (isJson()) {
 		printJson({ url });
-		await open(url);
+		openUrl(url);
 		return;
 	}
 	console.log(url);
-	await open(url);
+	openUrl(url);
 }

@@ -4,7 +4,7 @@
 	"license": "Apache-2.0",
 	"type": "module",
 	"bin": {
-		"fetan": "./dist/index.mjs"
+		"fetan": "dist/index.mjs"
 	},
 	"files": [
 		"dist"
@@ -22,6 +22,7 @@
 		"lint": "oxlint && oxfmt --check",
 		"format": "oxfmt",
 		"test": "tsx --test \"src/**/*.test.ts\"",
+		"prepublishOnly": "pnpm check-types && pnpm lint && pnpm test && pnpm build",
 		"generate": "openapi-typescript https://api.fetan.cloud/v1/openapi.json -o src/openapi.d.ts && oxfmt src/openapi.d.ts"
 	},
 	"dependencies": {
@@ -30,7 +31,6 @@
 		"fflate": "^0.8.4",
 		"ignore": "^7.0.17",
 		"neverthrow": "^8.2.0",
-		"open": "^11.0.4",
 		"openapi-fetch": "^0.17.0",
 		"zod": "^4.6.5"
 	},

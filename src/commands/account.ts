@@ -1,8 +1,7 @@
 import { scheduler } from "node:timers/promises";
 import { spinner } from "@clack/prompts";
-import open from "open";
 import { accounts, unwrap } from "#/api";
-import { CliError, isJson, printJson } from "#/cli";
+import { CliError, isJson, openUrl, printJson } from "#/cli";
 import { deleteToken, readStoredToken, requireToken, saveToken } from "#/store";
 
 type DeviceCode = {
@@ -48,7 +47,7 @@ export async function login() {
 	console.log(
 		`Open ${code.verification_uri_complete} and confirm the code ${code.user_code}.`,
 	);
-	await open(code.verification_uri_complete);
+	openUrl(code.verification_uri_complete);
 	const progress = spinner();
 	progress.start("Waiting for approval");
 	// the spinner's timer keeps the process alive until it is cleared, even after an error.

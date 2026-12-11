@@ -114,7 +114,8 @@ async function resolveBucket(api: Api, idOrName: string) {
 	return found;
 }
 
-function parseRemote(spec: string): RemoteTarget | null {
+export function parseRemote(spec: string): RemoteTarget | null {
+	if (/^[A-Za-z]:[\\/]/.test(spec)) return null;
 	if (spec.startsWith("fetan://")) {
 		const rest = spec.slice(8);
 		const slash = rest.indexOf("/");

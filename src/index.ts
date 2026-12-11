@@ -110,6 +110,7 @@ import {
 	removeObjects,
 	revokeStorageKey,
 } from "#/commands/storage";
+import { maybeNotifyUpdate, upgrade } from "#/commands/upgrade";
 import {
 	createVolume,
 	createVolumeSnapshot,
@@ -122,6 +123,8 @@ import {
 } from "#/commands/volumes";
 import { version } from "#/package.json";
 
+const commandState: { name?: string } = {};
+
 const program = new Command("fetan")
 	.description("Deploy and manage Fetan applications.")
 	.version(version)
@@ -131,8 +134,9 @@ const program = new Command("fetan")
 	.option("--team <id>", "override the team id")
 	.option("--app <id>", "override the application id")
 	.option("-y, --yes", "skip confirmation prompts")
-	.hook("preAction", (command) => {
+	.hook("preAction", (command, actionCommand) => {
 		setGlobalOptions(command.optsWithGlobals<GlobalOptions>());
+		commandState.name = actionCommand.name();
 	});
 
 program.command("login").description("Sign in.").action(login);
@@ -196,6 +200,12 @@ program
 	.command("open")
 	.description("Open the application in the browser.")
 	.action(openApplication);
+program
+	.command("upgrade")
+	.description("Update the Fetan CLI to the latest version.")
+	.option("--version <tag>", "install a specific release tag")
+	.option("--force", "reinstall even if already up to date")
+	.action(upgrade);
 program
 	.command("ssh")
 	.alias("exec")
@@ -712,8 +722,11 @@ dnsRecords
 	.description("Export DNS records as a BIND zone file.")
 	.action(exportDnsRecords);
 
-await program.parseAsync().catch((error: unknown) => {
-	if (!(error instanceof CliError)) throw error;
-	console.error(styleText("red", error.message, { stream: process.stderr }));
-	process.exitCode = 1;
-});
+await program
+	.parseAsync()
+	.then(() => maybeNotifyUpdate(commandState.name))
+	.catch((error: unknown) => {
+		if (!(error instanceof CliError)) throw error;
+		console.error(styleText("red", error.message, { stream: process.stderr }));
+		process.exitCode = 1;
+	});

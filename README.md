@@ -4,6 +4,20 @@ The Fetan command line. Deploy and operate applications, databases, volumes, sto
 
 ## Install
 
+macOS / Linux:
+
+```sh
+curl -fsSL https://fetan.cloud/cli/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://fetan.cloud/cli/install.ps1 | iex
+```
+
+npm (Node `>=22.13`):
+
 ```sh
 npm install -g @fetan/cli
 ```
@@ -31,6 +45,7 @@ fetan ai <cmd>                    # models, keys, logs, log
 fetan pulse <cmd>                 # ls, get, create, rm, secret, rotate-key, send, debug
 fetan dns <cmd>                   # zones, records
 fetan open                        # open the application in the browser
+fetan upgrade                     # update the CLI to the latest version
 ```
 
 Global flags: `--json`, `-q/--quiet`, `--team <id>`, `--app <id>`, `-y/--yes`.

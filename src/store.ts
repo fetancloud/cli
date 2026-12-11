@@ -10,12 +10,19 @@ const Project = z.object({ teamId: z.string(), applicationId: z.string() });
 
 export type ProjectConfig = z.infer<typeof Project>;
 
-const credentialsPath = () =>
-	join(
-		process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"),
-		"fetan",
-		"auth.json",
-	);
+const UpdateCache = z.object({
+	checkedAt: z.number(),
+	latest: z.string(),
+});
+
+export type UpdateCache = z.infer<typeof UpdateCache>;
+
+export const configDir = () =>
+	join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "fetan");
+
+const credentialsPath = () => join(configDir(), "auth.json");
+
+const updateCachePath = () => join(configDir(), "update-check.json");
 
 const localProjectPath = (dir = process.cwd()) =>
 	join(dir, ".fetan", "project.json");
@@ -91,4 +98,17 @@ export async function deleteProject() {
 	if (!path) return false;
 	await rm(path, { force: true });
 	return true;
+}
+
+export async function readUpdateCache() {
+	return readFile(updateCachePath(), "utf8").then(
+		(text) => UpdateCache.parse(JSON.parse(text)),
+		() => null,
+	);
+}
+
+export async function writeUpdateCache(cache: UpdateCache) {
+	const path = updateCachePath();
+	await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+	await writeFile(path, JSON.stringify(cache), { mode: 0o600 });
 }
