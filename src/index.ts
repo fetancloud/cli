@@ -70,6 +70,17 @@ import {
 import { runCommand } from "#/commands/run";
 import { ssh } from "#/commands/ssh";
 import {
+	copyObject,
+	createBucket,
+	createStorageKey,
+	listBuckets,
+	listObjects,
+	listStorageKeys,
+	removeBucket,
+	removeObjects,
+	revokeStorageKey,
+} from "#/commands/storage";
+import {
 	createVolume,
 	createVolumeSnapshot,
 	deleteVolumeSnapshot,
@@ -478,6 +489,60 @@ registryTags
 	.command("rm <repo> <tag>")
 	.description("Delete a tag from a repository.")
 	.action(removeRegistryTag);
+
+const storage = program
+	.command("storage")
+	.description("Manage object storage buckets, objects, and keys.");
+const storageBuckets = storage
+	.command("buckets")
+	.description("Manage storage buckets.");
+storageBuckets
+	.command("ls")
+	.description("List buckets.")
+	.option("--search <query>", "filter by name")
+	.action(listBuckets);
+storageBuckets
+	.command("create <name>")
+	.description("Create a bucket.")
+	.option("--region <code>", "region id or code")
+	.action(createBucket);
+storageBuckets
+	.command("rm <id>")
+	.description("Delete a bucket.")
+	.action(removeBucket);
+const storageKeys = storage
+	.command("keys")
+	.description("Manage storage access keys.");
+storageKeys
+	.command("ls")
+	.description("List storage keys.")
+	.option("--bucket <id>", "filter by bucket")
+	.action(listStorageKeys);
+storageKeys
+	.command("create")
+	.description("Create a storage access key.")
+	.requiredOption("--name <name>", "key name")
+	.option("--permission <perm>", "read or read_write", "read")
+	.option("--bucket <id...>", "restrict to specific bucket(s)")
+	.action(createStorageKey);
+storageKeys
+	.command("revoke <id>")
+	.description("Revoke a storage access key.")
+	.action(revokeStorageKey);
+storage
+	.command("ls <bucket> [prefix]")
+	.description("List objects in a bucket.")
+	.option("--search <query>", "filter by key prefix")
+	.action(listObjects);
+storage
+	.command("cp <src> <dst>")
+	.description("Copy a file to or from a bucket (fetan://<bucket>/<key>).")
+	.action(copyObject);
+storage
+	.command("rm <bucket> <keys...>")
+	.description("Delete objects or prefixes in a bucket.")
+	.option("--prefix", "delete keys as prefixes")
+	.action(removeObjects);
 
 await program.parseAsync().catch((error: unknown) => {
 	if (!(error instanceof CliError)) throw error;
