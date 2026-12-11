@@ -37,11 +37,14 @@ import {
 import { init, link, unlink } from "#/commands/link";
 import { logs } from "#/commands/logs";
 import { openApplication } from "#/commands/open";
+import { runCommand } from "#/commands/run";
+import { ssh } from "#/commands/ssh";
 import { version } from "#/package.json";
 
 const program = new Command("fetan")
 	.description("Deploy and manage Fetan applications.")
 	.version(version)
+	.enablePositionalOptions()
 	.option("--json", "output JSON")
 	.option("-q, --quiet", "suppress progress output")
 	.option("--team <id>", "override the team id")
@@ -112,6 +115,17 @@ program
 	.command("open")
 	.description("Open the application in the browser.")
 	.action(openApplication);
+program
+	.command("ssh")
+	.alias("exec")
+	.description("Open an interactive shell in a running workload.")
+	.option("--workload <id>", "workload id or name")
+	.action(ssh);
+program
+	.command("run <command...>")
+	.description("Run a local command with the application's environment.")
+	.passThroughOptions()
+	.action(runCommand);
 
 const apps = program.command("apps").description("Manage applications.");
 apps
