@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { z } from "zod";
@@ -8,6 +8,8 @@ const Credentials = z.object({ token: z.string() });
 
 const Project = z.object({ teamId: z.string(), applicationId: z.string() });
 
+export type ProjectConfig = z.infer<typeof Project>;
+
 const credentialsPath = () =>
 	join(
 		process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"),
@@ -15,16 +17,33 @@ const credentialsPath = () =>
 		"auth.json",
 	);
 
-const projectPath = () => join(process.cwd(), ".fetan", "project.json");
+const localProjectPath = (dir = process.cwd()) =>
+	join(dir, ".fetan", "project.json");
+
+export async function findProjectPath(startDir = process.cwd()) {
+	let current = startDir;
+	for (;;) {
+		const candidate = localProjectPath(current);
+		const found = await access(candidate).then(
+			() => true,
+			() => false,
+		);
+		if (found) return candidate;
+		const parent = dirname(current);
+		if (parent === current) return null;
+		current = parent;
+	}
+}
+
+export async function readStoredToken() {
+	return readFile(credentialsPath(), "utf8").then(
+		(text) => Credentials.parse(JSON.parse(text)).token,
+		() => null,
+	);
+}
 
 export async function readToken() {
-	return (
-		process.env.FETAN_TOKEN ||
-		readFile(credentialsPath(), "utf8").then(
-			(text) => Credentials.parse(JSON.parse(text)).token,
-			() => null,
-		)
-	);
+	return process.env.FETAN_TOKEN || (await readStoredToken());
 }
 
 export async function requireToken() {
@@ -42,18 +61,34 @@ export async function saveToken(token: string) {
 
 export const deleteToken = () => rm(credentialsPath(), { force: true });
 
-export function readProject() {
-	return readFile(projectPath(), "utf8").then(
+export async function readOptionalProject() {
+	const path = await findProjectPath();
+	if (!path) return null;
+	return readFile(path, "utf8").then(
 		(text) => Project.parse(JSON.parse(text)),
-		() => {
-			throw new CliError(
-				"This directory isn't linked to an application. Run `fetan link`.",
-			);
-		},
+		() => null,
 	);
 }
 
-export async function writeProject(project: z.infer<typeof Project>) {
-	await mkdir(dirname(projectPath()), { recursive: true });
-	await writeFile(projectPath(), `${JSON.stringify(project, null, "\t")}\n`);
+export async function readProject() {
+	const project = await readOptionalProject();
+	if (!project) {
+		throw new CliError(
+			"This directory isn't linked to an application. Run `fetan link`.",
+		);
+	}
+	return project;
+}
+
+export async function writeProject(project: ProjectConfig) {
+	const path = localProjectPath();
+	await mkdir(dirname(path), { recursive: true });
+	await writeFile(path, `${JSON.stringify(project, null, "\t")}\n`);
+}
+
+export async function deleteProject() {
+	const path = await findProjectPath();
+	if (!path) return false;
+	await rm(path, { force: true });
+	return true;
 }

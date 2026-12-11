@@ -1,9 +1,9 @@
 import { err, ok, type Result } from "neverthrow";
 import createClient from "openapi-fetch";
 import { z } from "zod";
-import { CliError } from "./cli";
+import { CliError, getGlobalOptions, pick } from "./cli";
 import type { paths } from "./openapi";
-import { readProject, requireToken } from "./store";
+import { readOptionalProject, readProject, requireToken } from "./store";
 
 // errors carry `message`, oauth device-flow errors `error` and `error_description`.
 const ErrorBody = z
@@ -14,9 +14,9 @@ const ErrorBody = z
 	})
 	.partial();
 
-const apiUrl = "https://api.fetan.cloud";
+export const apiUrl = "https://api.fetan.cloud";
 
-function failure(body: unknown, status: number) {
+export function failureMessage(body: unknown, status: number) {
 	const parsed = ErrorBody.safeParse(body).data;
 	return {
 		message:
@@ -37,10 +37,12 @@ export async function accounts<T>(
 			"content-type": "application/json",
 			...(init.token && { authorization: `Bearer ${init.token}` }),
 		},
-		body: JSON.stringify(init.body),
+		body: init.body === undefined ? undefined : JSON.stringify(init.body),
 	});
 	const body: unknown = await response.json().catch(() => null);
-	return response.ok ? ok(body as T) : err(failure(body, response.status));
+	return response.ok
+		? ok(body as T)
+		: err(failureMessage(body, response.status));
 }
 
 export function createApi(token: string, teamId?: string) {
@@ -56,25 +58,101 @@ export function createApi(token: string, teamId?: string) {
 
 export type Api = ReturnType<typeof createApi>;
 
-// the api declares no response schemas yet, so callers name the type they expect
+// the api declares no response schemas yet, so callers name the type they expect.
 export async function send<T>(
 	request: Promise<{ data?: unknown; error?: unknown; response: Response }>,
 ) {
 	const result = await request;
 	if (!result.response.ok) {
-		throw new CliError(failure(result.error, result.response.status).message);
+		throw new CliError(
+			failureMessage(result.error, result.response.status).message,
+		);
 	}
 	return result.data as T;
 }
 
-// the api client for the application this directory is linked to
-export async function linked() {
+export type Organization = {
+	id: string;
+	name: string;
+	handle: string;
+	teams: { id: string; name: string; handle: string }[];
+};
+
+export async function pickTeam(token: string) {
+	const organizations = await send<Organization[]>(
+		createApi(token).GET("/organizations"),
+	);
+	return pick({
+		message: "Choose a team",
+		empty: "You aren't in a team yet.",
+		nonInteractiveHint:
+			"Multiple teams found. Pass --team <id> or set FETAN_TEAM_ID.",
+		items: organizations.flatMap((organization) =>
+			organization.teams.map((team) => ({
+				...team,
+				label: `${organization.name} / ${team.name}`,
+			})),
+		),
+		label: (team) => team.label,
+	});
+}
+
+// resolves a team context from --team, FETAN_TEAM_ID, linked project, or picker.
+export async function teamContext(explicitTeamId?: string) {
 	const token = await requireToken();
-	const project = await readProject();
+	const options = getGlobalOptions();
+	const resolvedTeamId =
+		explicitTeamId ??
+		options.team ??
+		process.env.FETAN_TEAM_ID ??
+		(await readOptionalProject())?.teamId ??
+		(await pickTeam(token)).id;
 	return {
-		api: createApi(token, project.teamId),
+		api: createApi(token, resolvedTeamId),
+		token,
+		teamId: resolvedTeamId,
+	};
+}
+
+// resolves the api client and applicationId from flags, env vars, or .fetan/project.json.
+export async function linked(explicitAppId?: string) {
+	const token = await requireToken();
+	const options = getGlobalOptions();
+	const appOverride = explicitAppId ?? options.app ?? process.env.FETAN_APP_ID;
+	const teamOverride = options.team ?? process.env.FETAN_TEAM_ID;
+	if (appOverride) {
+		const teamId =
+			teamOverride ??
+			(await readOptionalProject())?.teamId ??
+			(await pickTeam(token)).id;
+		return {
+			api: createApi(token, teamId),
+			token,
+			teamId,
+			applicationId: appOverride,
+		};
+	}
+	const project = await readProject();
+	const teamId = teamOverride ?? project.teamId;
+	return {
+		api: createApi(token, teamId),
+		token,
+		teamId,
 		applicationId: project.applicationId,
 	};
+}
+
+export async function listAllPages<T>(
+	fetchPage: (cursor?: string) => Promise<Page<T>>,
+) {
+	const items: T[] = [];
+	let cursor: string | undefined;
+	for (;;) {
+		const page = await fetchPage(cursor);
+		items.push(...page.items);
+		if (!page.nextCursor) return items;
+		cursor = page.nextCursor;
+	}
 }
 
 export function unwrap<T>(result: Result<T, { message: string }>) {
@@ -82,23 +160,80 @@ export function unwrap<T>(result: Result<T, { message: string }>) {
 	return result.value;
 }
 
+export type Deployment = {
+	id: string;
+	status:
+		| "queued"
+		| "building"
+		| "deploying"
+		| "live"
+		| "failed"
+		| "canceled"
+		| "superseded";
+	error: string | null;
+	build: { id: string } | null;
+};
+
 export type Page<T> = { items: T[]; nextCursor: string | null };
+
+export type Build = {
+	command: string;
+	builder: { type: "fetanpack" } | { type: "dockerfile"; path: string };
+};
+
+export type ApplicationSource =
+	| {
+			type: "git";
+			provider: "github" | "gitlab";
+			installation_id: string;
+			repository: string;
+			branch: string;
+			root_dir: string;
+			auto_deploy: boolean;
+			watch_paths: string[];
+			build: Build;
+	  }
+	| {
+			type: "archive";
+			object: string;
+			filename: string;
+			root_dir: string;
+			build: Build;
+	  }
+	| {
+			type: "image";
+			image: string;
+			tag: string;
+			credential_id?: string;
+	  };
 
 export type Application = {
 	id: string;
 	name: string;
+	status: string;
 	region_id: string;
 	application: {
-		source:
-			| { type: "git"; repository: string; root_dir: string; build: Build }
-			| { type: "archive"; root_dir: string; build: Build }
-			| { type: "image" };
+		type: "service" | "worker";
+		source: ApplicationSource;
 	};
+	workloads: {
+		id: string;
+		name: string;
+		lifecycle: string;
+		size: string | null;
+		vcpu: number;
+		memory_mb: number;
+		min_replicas: number;
+		max_replicas: number;
+		scale: unknown[];
+	}[];
+	deployment: {
+		id: string;
+		status: string;
+		created_at: string;
+	} | null;
+	live_deployment_id: string | null;
 	primary_hostname: string | null;
 	generated_hostname: string | null;
-};
-
-type Build = {
-	command: string;
-	builder: { type: "fetanpack" } | { type: "dockerfile"; path: string };
+	created_at: string;
 };

@@ -1,6 +1,6 @@
 import open from "open";
 import { type Application, linked, send } from "#/api";
-import { CliError } from "#/cli";
+import { CliError, isJson, printJson } from "#/cli";
 
 export async function openApplication() {
 	const { api, applicationId } = await linked();
@@ -10,6 +10,12 @@ export async function openApplication() {
 	const hostname =
 		application.primary_hostname ?? application.generated_hostname;
 	if (!hostname) throw new CliError(`${application.name} has no URL.`);
-	console.log(`https://${hostname}`);
-	await open(`https://${hostname}`);
+	const url = `https://${hostname}`;
+	if (isJson()) {
+		printJson({ url });
+		await open(url);
+		return;
+	}
+	console.log(url);
+	await open(url);
 }

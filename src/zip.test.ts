@@ -55,3 +55,23 @@ test("without a .gitignore only .git and .fetan are skipped", async () => {
 		await rm(root, { recursive: true, force: true });
 	}
 });
+
+test("applies .fetanignore and nested .gitignore rules", async () => {
+	const root = await scratch();
+	await writeFile(join(root, ".gitignore"), "node_modules/\n");
+	await writeFile(join(root, ".fetanignore"), "README.md\n");
+	await writeFile(join(root, "src", ".gitignore"), "*.secret\n");
+	await writeFile(join(root, "src", "keys.secret"), "secret\n");
+	try {
+		assert.deepEqual(await listFiles(root), [
+			".fetanignore",
+			".gitignore",
+			"debug.log",
+			"dist/bundle.js",
+			"src/.gitignore",
+			"src/index.ts",
+		]);
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});

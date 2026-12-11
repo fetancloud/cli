@@ -1,6 +1,6 @@
 import { styleText } from "node:util";
 import { Command } from "commander";
-import { CliError } from "#/cli";
+import { CliError, type GlobalOptions, setGlobalOptions } from "#/cli";
 import { login, logout, whoami } from "#/commands/account";
 import { deploy } from "#/commands/deploy";
 import { addDomain, showDomains, verifyDomain } from "#/commands/domains";
@@ -12,7 +12,15 @@ import { version } from "#/package.json";
 
 const program = new Command("fetan")
 	.description("Deploy and manage Fetan applications.")
-	.version(version);
+	.version(version)
+	.option("--json", "output JSON")
+	.option("-q, --quiet", "suppress progress output")
+	.option("--team <id>", "override the team id")
+	.option("--app <id>", "override the application id")
+	.option("-y, --yes", "skip confirmation prompts")
+	.hook("preAction", (command) => {
+		setGlobalOptions(command.optsWithGlobals<GlobalOptions>());
+	});
 
 program.command("login").description("Sign in.").action(login);
 program.command("logout").description("Sign out.").action(logout);

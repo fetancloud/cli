@@ -2,8 +2,8 @@ import { scheduler } from "node:timers/promises";
 import { spinner } from "@clack/prompts";
 import open from "open";
 import { accounts, unwrap } from "#/api";
-import { CliError } from "#/cli";
-import { deleteToken, readToken, requireToken, saveToken } from "#/store";
+import { CliError, isJson, printJson } from "#/cli";
+import { deleteToken, readStoredToken, requireToken, saveToken } from "#/store";
 
 type DeviceCode = {
 	device_code: string;
@@ -62,7 +62,7 @@ export async function login() {
 }
 
 export async function logout() {
-	const token = await readToken();
+	const token = await readStoredToken();
 	// forget the token even when revoking it fails, so a dead session can't block sign-out.
 	await deleteToken();
 	if (token) unwrap(await accounts("/sign-out", { token, body: {} }));
@@ -71,10 +71,16 @@ export async function logout() {
 
 export async function whoami() {
 	const session = unwrap(
-		await accounts<{ user: { email: string } } | null>("/get-session", {
+		await accounts<{
+			user: { id: string; name: string; email: string };
+		} | null>("/get-session", {
 			token: await requireToken(),
 		}),
 	);
 	if (!session) throw new CliError("Your session expired. Run `fetan login`.");
+	if (isJson()) {
+		printJson(session.user);
+		return;
+	}
 	console.log(session.user.email);
 }
