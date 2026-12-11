@@ -59,6 +59,14 @@ import {
 import { init, link, unlink } from "#/commands/link";
 import { logs } from "#/commands/logs";
 import { openApplication } from "#/commands/open";
+import {
+	createRegistryRepo,
+	listRegistryRepos,
+	listRegistryTags,
+	registryLogin,
+	removeRegistryRepo,
+	removeRegistryTag,
+} from "#/commands/registry";
 import { runCommand } from "#/commands/run";
 import { ssh } from "#/commands/ssh";
 import {
@@ -432,6 +440,44 @@ volumes
 	.command("restore <volumeId> <snapshotId>")
 	.description("Restore a volume from a snapshot.")
 	.action(restoreVolumeSnapshot);
+
+const registry = program
+	.command("registry")
+	.description("Manage the container registry.");
+registry
+	.command("login")
+	.description("Log Docker in to the Fetan container registry.")
+	.option("--key <apiKey>", "organization API key")
+	.action(registryLogin);
+const registryRepos = registry
+	.command("repos")
+	.description("Manage registry repositories.");
+registryRepos
+	.command("ls")
+	.description("List repositories.")
+	.option("--search <query>", "filter by name")
+	.action(listRegistryRepos);
+registryRepos
+	.command("create <name>")
+	.description("Create a repository.")
+	.option("--description <text>", "repository description")
+	.action(createRegistryRepo);
+registryRepos
+	.command("rm <id>")
+	.description("Delete a repository.")
+	.action(removeRegistryRepo);
+const registryTags = registry
+	.command("tags")
+	.description("Manage repository tags.");
+registryTags
+	.command("ls <repo>")
+	.description("List tags in a repository.")
+	.option("--search <query>", "filter by tag name")
+	.action(listRegistryTags);
+registryTags
+	.command("rm <repo> <tag>")
+	.description("Delete a tag from a repository.")
+	.action(removeRegistryTag);
 
 await program.parseAsync().catch((error: unknown) => {
 	if (!(error instanceof CliError)) throw error;
