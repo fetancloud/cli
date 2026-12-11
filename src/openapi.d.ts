@@ -4,6 +4,110 @@
  */
 
 export interface paths {
+	"/ai/models": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** List AI models */
+		get: operations["ai.models.list"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/ai/model": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Get an AI model */
+		get: operations["ai.models.get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/ai/keys": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** List AI gateway keys */
+		get: operations["ai.keys.list"];
+		put?: never;
+		/** Create an AI gateway key */
+		post: operations["ai.keys.create"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/ai/keys/{id}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/** Revoke an AI gateway key */
+		delete: operations["ai.keys.revoke"];
+		options?: never;
+		head?: never;
+		/** Update an AI gateway key */
+		patch: operations["ai.keys.update"];
+		trace?: never;
+	};
+	"/ai/logs": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** List AI request logs */
+		get: operations["ai.logs.list"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/ai/logs/{id}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Get an AI request log */
+		get: operations["ai.logs.get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/applications": {
 		parameters: {
 			query?: never;
@@ -39,11 +143,29 @@ export interface paths {
 		get: operations["applications.get"];
 		put?: never;
 		post?: never;
-		delete?: never;
+		/** Delete an application */
+		delete: operations["applications.remove"];
 		options?: never;
 		head?: never;
 		/** Update an application */
 		patch: operations["applications.update"];
+		trace?: never;
+	};
+	"/applications/{id}/watch": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Watch application state */
+		get: operations["applications.watch"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
 		trace?: never;
 	};
 	"/uploads": {
@@ -100,6 +222,23 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/applications/{id}/instances": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** List application instances */
+		get: operations["applications.instances"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/applications/{id}/logs": {
 		parameters: {
 			query?: never;
@@ -114,6 +253,196 @@ export interface paths {
 		get: operations["applications.logs.query"];
 		put?: never;
 		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/applications/{id}/logs/tail": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Tail logs */
+		get: operations["applications.logs.tail"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/applications/{id}/terminal": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Attach to application terminal */
+		get: operations["applications.terminal.attach"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/applications/{id}/terminal/input": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Send terminal input */
+		post: operations["applications.terminal.input"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/applications/{id}/terminal/resize": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Resize terminal */
+		post: operations["applications.terminal.resize"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/workloads/{workloadId}/scaling": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		/** Update workload scaling */
+		put: operations["applications.scaling.set"];
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/applications/{id}/volumes": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** List volumes */
+		get: operations["applications.volumes.list"];
+		put?: never;
+		/** Create a volume */
+		post: operations["applications.volumes.create"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/applications/{id}/volumes/{volumeId}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/** Delete a volume */
+		delete: operations["applications.volumes.remove"];
+		options?: never;
+		head?: never;
+		/** Update a volume */
+		patch: operations["applications.volumes.update"];
+		trace?: never;
+	};
+	"/volumes/{volumeId}/resize": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Resize a volume */
+		post: operations["applications.volumes.resize"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/volumes/{volumeId}/snapshots": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** List volume snapshots */
+		get: operations["applications.volumes.snapshots"];
+		put?: never;
+		/** Create a volume snapshot */
+		post: operations["applications.volumes.snapshot"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/volumes/{volumeId}/snapshots/{snapshotId}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/** Delete a volume snapshot */
+		delete: operations["applications.volumes.deleteSnapshot"];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/volumes/{volumeId}/snapshots/{snapshotId}/restore": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Restore a volume snapshot */
+		post: operations["applications.volumes.restore"];
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -219,6 +548,23 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/applications/{resourceId}/domains/{domainId}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/** Remove a domain */
+		delete: operations["applications.domains.remove"];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/applications/{resourceId}/domains/{domainId}/verify": {
 		parameters: {
 			query?: never;
@@ -233,6 +579,161 @@ export interface paths {
 		 * @description Check a domain's DNS records and issue its certificate when they're correct.
 		 */
 		post: operations["applications.domains.verify"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/applications/{resourceId}/domains/{domainId}/primary": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Set primary domain */
+		post: operations["applications.domains.setPrimary"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/applications/{resourceId}/cron": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** List cron jobs */
+		get: operations["applications.cron.list"];
+		put?: never;
+		/** Create a cron job */
+		post: operations["applications.cron.create"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/applications/{resourceId}/cron/{workloadId}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/** Delete a cron job */
+		delete: operations["applications.cron.remove"];
+		options?: never;
+		head?: never;
+		/** Update a cron job */
+		patch: operations["applications.cron.update"];
+		trace?: never;
+	};
+	"/applications/{resourceId}/cron/{workloadId}/enable": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Enable a cron job */
+		post: operations["applications.cron.enable"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/applications/{resourceId}/cron/{workloadId}/disable": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Disable a cron job */
+		post: operations["applications.cron.disable"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/applications/{resourceId}/cron/{workloadId}/run": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Run a cron job */
+		post: operations["applications.cron.run"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/applications/{resourceId}/cron/runs": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** List cron runs */
+		get: operations["applications.cron.runs"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/applications/{resourceId}/cron/runs/{runId}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Get a cron run */
+		get: operations["applications.cron.getRun"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/databases/catalog": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Get database engine catalog */
+		get: operations["databases.catalog"];
+		put?: never;
+		post?: never;
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -271,6 +772,234 @@ export interface paths {
 		get: operations["databases.get"];
 		put?: never;
 		post?: never;
+		/** Delete a database */
+		delete: operations["databases.remove"];
+		options?: never;
+		head?: never;
+		/** Update a database */
+		patch: operations["databases.update"];
+		trace?: never;
+	};
+	"/databases/{databaseId}/credentials": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Get database credentials */
+		get: operations["databases.credentials"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/databases/{databaseId}/credentials/rotate": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Rotate database credentials */
+		post: operations["databases.rotateCredentials"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/databases/{databaseId}/backups": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** List database backups */
+		get: operations["databases.backups.list"];
+		put?: never;
+		/** Create a database backup */
+		post: operations["databases.backups.create"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/database-backups/{backupId}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/** Delete a database backup */
+		delete: operations["databases.backups.remove"];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/database-backups/{backupId}/restore": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Restore a database backup */
+		post: operations["databases.backups.restore"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/databases/{databaseId}/query": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Run a SQL query */
+		post: operations["databases.data.query"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/databases/{databaseId}/command": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Run a Valkey command */
+		post: operations["databases.data.command"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/domains": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** List DNS zones and domains */
+		get: operations["domains.list"];
+		put?: never;
+		/** Add a DNS domain */
+		post: operations["domains.add"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/domains/{name}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Get a DNS domain */
+		get: operations["domains.get"];
+		put?: never;
+		post?: never;
+		/** Remove a DNS domain */
+		delete: operations["domains.remove"];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/domains/{name}/dns": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** List DNS records */
+		get: operations["domains.dns.list"];
+		put?: never;
+		/** Create a DNS record */
+		post: operations["domains.dns.create"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/domains/{name}/dns/{id}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/** Delete a DNS record */
+		delete: operations["domains.dns.delete"];
+		options?: never;
+		head?: never;
+		/** Update a DNS record */
+		patch: operations["domains.dns.update"];
+		trace?: never;
+	};
+	"/domains/{name}/dns/import": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Import DNS zone records */
+		post: operations["domains.dns.import"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/domains/{name}/dns/export": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Export DNS zone file */
+		get: operations["domains.dns.export"];
+		put?: never;
+		post?: never;
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -294,6 +1023,111 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/pulse/apps": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** List Pulse apps */
+		get: operations["pulse.apps.list"];
+		put?: never;
+		/** Create a Pulse app */
+		post: operations["pulse.apps.create"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/pulse/apps/{id}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Get a Pulse app */
+		get: operations["pulse.apps.get"];
+		put?: never;
+		post?: never;
+		/** Delete a Pulse app */
+		delete: operations["pulse.apps.delete"];
+		options?: never;
+		head?: never;
+		/** Update a Pulse app */
+		patch: operations["pulse.apps.update"];
+		trace?: never;
+	};
+	"/pulse/apps/{id}/secret": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Reveal a Pulse app secret */
+		get: operations["pulse.apps.secret"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/pulse/apps/{id}/keys/rotate": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Rotate Pulse app secret */
+		post: operations["pulse.keys.rotate"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/pulse/apps/{id}/events": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Send a Pulse event */
+		post: operations["pulse.events.send"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/pulse/apps/{id}/debug": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Stream Pulse debug events */
+		get: operations["pulse.debug.stream"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/regions": {
 		parameters: {
 			query?: never;
@@ -309,6 +1143,251 @@ export interface paths {
 		put?: never;
 		post?: never;
 		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/registry/host": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Get container registry host */
+		get: operations["registry.host"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/registry/repositories": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** List registry repositories */
+		get: operations["registry.repositories.list"];
+		put?: never;
+		/** Create a registry repository */
+		post: operations["registry.repositories.create"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/registry/repositories/{id}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Get a registry repository */
+		get: operations["registry.repositories.get"];
+		put?: never;
+		post?: never;
+		/** Delete a registry repository */
+		delete: operations["registry.repositories.delete"];
+		options?: never;
+		head?: never;
+		/** Update a registry repository */
+		patch: operations["registry.repositories.update"];
+		trace?: never;
+	};
+	"/registry/repositories/{id}/tags": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** List repository tags */
+		get: operations["registry.tags.list"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/registry/repositories/{id}/tags/{tag}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/** Delete a repository tag */
+		delete: operations["registry.tags.delete"];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/storage/host": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Get storage endpoint host */
+		get: operations["storage.host"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/storage/buckets": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** List storage buckets */
+		get: operations["storage.buckets.list"];
+		put?: never;
+		/** Create a storage bucket */
+		post: operations["storage.buckets.create"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/storage/buckets/{id}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Get a storage bucket */
+		get: operations["storage.buckets.get"];
+		put?: never;
+		post?: never;
+		/** Delete a storage bucket */
+		delete: operations["storage.buckets.delete"];
+		options?: never;
+		head?: never;
+		/** Update a storage bucket */
+		patch: operations["storage.buckets.update"];
+		trace?: never;
+	};
+	"/storage/buckets/{bucketId}/objects": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** List bucket objects */
+		get: operations["storage.objects.list"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/storage/buckets/{bucketId}/objects/download": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Get object download URL */
+		post: operations["storage.objects.download"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/storage/buckets/{bucketId}/objects/upload": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Get object upload URL */
+		post: operations["storage.objects.upload"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/storage/buckets/{bucketId}/objects/remove": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Delete bucket objects */
+		post: operations["storage.objects.remove"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/storage/keys": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** List storage access keys */
+		get: operations["storage.keys.list"];
+		put?: never;
+		/** Create a storage access key */
+		post: operations["storage.keys.create"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/storage/keys/{id}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/** Revoke a storage access key */
+		delete: operations["storage.keys.revoke"];
 		options?: never;
 		head?: never;
 		patch?: never;
@@ -368,11 +1447,47 @@ export interface paths {
 		get?: never;
 		put?: never;
 		post?: never;
-		delete?: never;
+		/** Delete a variable */
+		delete: operations["variables.remove"];
 		options?: never;
 		head?: never;
 		/** Update a variable */
 		patch: operations["variables.update"];
+		trace?: never;
+	};
+	"/applications/{resourceId}/variables/{variableId}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Link a variable to an application */
+		post: operations["variables.link"];
+		/** Unlink a variable from an application */
+		delete: operations["variables.unlink"];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/variables/{id}/reveal": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Reveal a secret variable */
+		post: operations["variables.reveal"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
 		trace?: never;
 	};
 	"/accounts/sign-in/social": {
@@ -14017,6 +15132,307 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+	"ai.models.list": {
+		parameters: {
+			query?: {
+				limit?: number;
+				cursor?: string;
+				search?: string;
+				author?: string;
+				capability?: "tools" | "reasoning" | "structured_outputs" | "vision";
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"ai.models.get": {
+		parameters: {
+			query: {
+				id: string;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"ai.keys.list": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"ai.keys.create": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					name: string;
+					monthlyBudgetSantim?: number | null;
+					expiresAt?: unknown;
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"ai.keys.revoke": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"ai.keys.update": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					name?: string;
+					monthlyBudgetSantim?: number | null;
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"ai.logs.list": {
+		parameters: {
+			query?: {
+				limit?: number;
+				cursor?: string;
+				keyId?: string;
+				model?: string;
+				status?: "success" | "error";
+				source?: "openai-chat" | "anthropic-messages" | "console";
+				search?: string;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"ai.logs.get": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
 	"applications.list": {
 		parameters: {
 			query?: {
@@ -14325,6 +15741,41 @@ export interface operations {
 			};
 		};
 	};
+	"applications.remove": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
 	"applications.update": {
 		parameters: {
 			query?: never;
@@ -14483,6 +15934,41 @@ export interface operations {
 			};
 		};
 	};
+	"applications.watch": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"text/event-stream": string;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
 	"applications.archiveUpload": {
 		parameters: {
 			query?: never;
@@ -14594,6 +16080,43 @@ export interface operations {
 			};
 		};
 	};
+	"applications.instances": {
+		parameters: {
+			query?: {
+				environmentId?: string;
+			};
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
 	"applications.logs.query": {
 		parameters: {
 			query?: {
@@ -14615,6 +16138,613 @@ export interface operations {
 			header?: never;
 			path: {
 				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"applications.logs.tail": {
+		parameters: {
+			query?: {
+				environmentId?: string;
+				deploymentId?: string;
+				buildId?: string;
+				jobRunId?: string;
+				instance?: string;
+				stream?: "stdout" | "stderr";
+				source?: "runtime" | "build" | "cron";
+				level?: "debug" | "info" | "warn" | "error";
+				since?: unknown;
+				until?: unknown;
+				search?: string;
+			};
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"text/event-stream": string;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"applications.terminal.attach": {
+		parameters: {
+			query: {
+				workloadId: string;
+				cols?: number;
+				rows?: number;
+			};
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"text/event-stream": string;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"applications.terminal.input": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					workloadId: string;
+					/** Format: uuid */
+					sessionId: string;
+					seq: number;
+					/** Format: base64 */
+					data: string;
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"applications.terminal.resize": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					workloadId: string;
+					/** Format: uuid */
+					sessionId: string;
+					cols: number;
+					rows: number;
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"applications.scaling.set": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				workloadId: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					minReplicas: number;
+					maxReplicas: number;
+					scale: (
+						| {
+								/** @constant */
+								type: "http";
+								target_concurrency: number;
+						  }
+						| {
+								/** @constant */
+								type: "cpu";
+								target_utilization: number;
+						  }
+						| {
+								/** @constant */
+								type: "memory";
+								target_utilization: number;
+						  }
+						| {
+								/** @constant */
+								type: "cron";
+								timezone: string;
+								start: string;
+								end: string;
+								replicas: number;
+						  }
+						| {
+								/** @constant */
+								type: "redis_list";
+								database_id: string;
+								key: string;
+								target_length: number;
+						  }
+					)[];
+					size?:
+						| (
+								| "nano"
+								| "micro"
+								| "small"
+								| "medium"
+								| "large"
+								| "xlarge"
+								| "2xlarge"
+						  )
+						| {
+								vcpu: number;
+								memory_mb: number;
+						  };
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"applications.volumes.list": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"applications.volumes.create": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					name: string;
+					sizeMb: number;
+					mountPath: string;
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"applications.volumes.remove": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+				volumeId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"applications.volumes.update": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+				volumeId: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					mountPath: string;
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"applications.volumes.resize": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				volumeId: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					sizeMb: number;
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"applications.volumes.snapshots": {
+		parameters: {
+			query?: {
+				limit?: number;
+				cursor?: string;
+			};
+			header?: never;
+			path: {
+				volumeId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"applications.volumes.snapshot": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				volumeId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"applications.volumes.deleteSnapshot": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				volumeId: string;
+				snapshotId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"applications.volumes.restore": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				volumeId: string;
+				snapshotId: string;
 			};
 			cookie?: never;
 		};
@@ -14925,6 +17055,42 @@ export interface operations {
 			};
 		};
 	};
+	"applications.domains.remove": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				resourceId: string;
+				domainId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
 	"applications.domains.verify": {
 		parameters: {
 			query?: never;
@@ -14933,6 +17099,525 @@ export interface operations {
 				resourceId: string;
 				domainId: string;
 			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"applications.domains.setPrimary": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				resourceId: string;
+				domainId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"applications.cron.list": {
+		parameters: {
+			query?: {
+				environmentId?: string;
+			};
+			header?: never;
+			path: {
+				resourceId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"applications.cron.create": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				resourceId: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					environmentId?: string;
+					name: string;
+					schedule: string;
+					timezone: string;
+					enabled: boolean;
+					size:
+						| (
+								| "nano"
+								| "micro"
+								| "small"
+								| "medium"
+								| "large"
+								| "xlarge"
+								| "2xlarge"
+						  )
+						| {
+								vcpu: number;
+								memory_mb: number;
+						  };
+					spec: {
+						command: string[];
+						ports: {
+							port: number;
+							/** @enum {string} */
+							protocol: "http" | "tcp";
+						}[];
+						health?:
+							| {
+									/** @constant */
+									type: "http";
+									port: number;
+									/** Format: starts_with */
+									path: string;
+							  }
+							| {
+									/** @constant */
+									type: "tcp";
+									port: number;
+							  };
+						restart:
+							| {
+									/** @constant */
+									policy: "always";
+							  }
+							| {
+									/** @constant */
+									policy: "never";
+							  }
+							| {
+									/** @constant */
+									policy: "on_failure";
+									max_retries: number;
+							  };
+					};
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"applications.cron.remove": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				resourceId: string;
+				workloadId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"applications.cron.update": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				resourceId: string;
+				workloadId: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					name?: string;
+					schedule?: string;
+					timezone?: string;
+					enabled?: boolean;
+					size?:
+						| (
+								| "nano"
+								| "micro"
+								| "small"
+								| "medium"
+								| "large"
+								| "xlarge"
+								| "2xlarge"
+						  )
+						| {
+								vcpu: number;
+								memory_mb: number;
+						  };
+					spec?: {
+						command: string[];
+						ports: {
+							port: number;
+							/** @enum {string} */
+							protocol: "http" | "tcp";
+						}[];
+						health?:
+							| {
+									/** @constant */
+									type: "http";
+									port: number;
+									/** Format: starts_with */
+									path: string;
+							  }
+							| {
+									/** @constant */
+									type: "tcp";
+									port: number;
+							  };
+						restart:
+							| {
+									/** @constant */
+									policy: "always";
+							  }
+							| {
+									/** @constant */
+									policy: "never";
+							  }
+							| {
+									/** @constant */
+									policy: "on_failure";
+									max_retries: number;
+							  };
+					};
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"applications.cron.enable": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				resourceId: string;
+				workloadId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"applications.cron.disable": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				resourceId: string;
+				workloadId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"applications.cron.run": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				resourceId: string;
+				workloadId: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					revisionId?: string;
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"applications.cron.runs": {
+		parameters: {
+			query?: {
+				workloadId?: string;
+				limit?: number;
+				cursor?: string;
+			};
+			header?: never;
+			path: {
+				resourceId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"applications.cron.getRun": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				resourceId: string;
+				runId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"databases.catalog": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
 			cookie?: never;
 		};
 		requestBody?: never;
@@ -15093,6 +17778,830 @@ export interface operations {
 			};
 		};
 	};
+	"databases.remove": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				databaseId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"databases.update": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				databaseId: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					name?: string;
+					size?:
+						| (
+								| "nano"
+								| "micro"
+								| "small"
+								| "medium"
+								| "large"
+								| "xlarge"
+								| "2xlarge"
+						  )
+						| {
+								vcpu: number;
+								memory_mb: number;
+						  };
+					storageMb?: number;
+					public?: boolean;
+					backupHour?: number;
+					backupRetentionDays?: number;
+					pitr?: boolean;
+					deletionProtection?: boolean;
+					settings?: {
+						pooling?: boolean;
+						/** @enum {string} */
+						persistence?: "none" | "rdb" | "aof";
+						/** @enum {string} */
+						maxmemory_policy?:
+							| "noeviction"
+							| "allkeys-lru"
+							| "allkeys-lfu"
+							| "allkeys-random"
+							| "volatile-lru"
+							| "volatile-lfu"
+							| "volatile-random"
+							| "volatile-ttl";
+					};
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"databases.credentials": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				databaseId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"databases.rotateCredentials": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				databaseId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"databases.backups.list": {
+		parameters: {
+			query?: {
+				limit?: number;
+				cursor?: string;
+			};
+			header?: never;
+			path: {
+				databaseId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"databases.backups.create": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				databaseId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"databases.backups.remove": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				backupId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"databases.backups.restore": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				backupId: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					name: string;
+					/** Format: date-time */
+					targetTime?: string;
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"databases.data.query": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				databaseId: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					sql: string;
+					readOnly: boolean;
+					limit: number;
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"databases.data.command": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				databaseId: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					args: string[];
+					readOnly: boolean;
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"domains.list": {
+		parameters: {
+			query?: {
+				limit?: number;
+				cursor?: string;
+				search?: string;
+				status?:
+					| ("pending" | "active" | "moved")
+					| (
+							| "pending"
+							| "active"
+							| "expired"
+							| "transfer_pending"
+							| "transferred_out"
+					  );
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"domains.add": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					name: string;
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"domains.get": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"domains.remove": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"domains.dns.list": {
+		parameters: {
+			query?: {
+				page?: number;
+				perPage?: number;
+				type?: string;
+				search?: string;
+			};
+			header?: never;
+			path: {
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"domains.dns.create": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					record: {
+						type: string;
+						name: string;
+						content: string;
+						ttl?: number;
+						proxied?: boolean;
+						priority?: number;
+						comment?: string;
+					};
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"domains.dns.delete": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				name: string;
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"domains.dns.update": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				name: string;
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					record: {
+						type: string;
+						name: string;
+						content: string;
+						ttl?: number;
+						proxied?: boolean;
+						priority?: number;
+						comment?: string;
+					};
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"domains.dns.import": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					file: string;
+					content: string;
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"domains.dns.export": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
 	"organizations.list": {
 		parameters: {
 			query?: never;
@@ -15126,11 +18635,1179 @@ export interface operations {
 			};
 		};
 	};
+	"pulse.apps.list": {
+		parameters: {
+			query?: {
+				limit?: number;
+				cursor?: string;
+				search?: string;
+				status?: "active" | "disabled";
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"pulse.apps.create": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					name: string;
+					clientEvents?: boolean;
+					userAuthRequired?: boolean;
+					allowedOrigins?: string[];
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"pulse.apps.get": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"pulse.apps.delete": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"pulse.apps.update": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					name?: string;
+					/** @enum {string} */
+					status?: "active" | "disabled";
+					clientEvents?: boolean;
+					userAuthRequired?: boolean;
+					allowedOrigins?: string[];
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"pulse.apps.secret": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"pulse.keys.rotate": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					graceHours?: number;
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"pulse.events.send": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					channel: string;
+					event: string;
+					data: string;
+					socketId?: string;
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"pulse.debug.stream": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"text/event-stream": string;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
 	"regions.list": {
 		parameters: {
 			query?: never;
 			header?: never;
 			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"registry.host": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"registry.repositories.list": {
+		parameters: {
+			query?: {
+				search?: string;
+				cursor?: string;
+				limit?: number;
+				order?: "name" | "created";
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"registry.repositories.create": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					name: string;
+					description?: string;
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"registry.repositories.get": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"registry.repositories.delete": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"registry.repositories.update": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					description?: string | null;
+					/** @enum {string} */
+					visibility?: "private" | "public";
+					immutable_tags?: boolean;
+					keep_last?: number | null;
+					untagged_after_days?: number | null;
+					protect_pattern?: string | null;
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"registry.tags.list": {
+		parameters: {
+			query?: {
+				search?: string;
+				cursor?: string;
+				limit?: number;
+			};
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"registry.tags.delete": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+				tag: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"storage.host": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"storage.buckets.list": {
+		parameters: {
+			query?: {
+				limit?: number;
+				cursor?: string;
+				search?: string;
+				region?: string;
+				order?: "name" | "created";
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"storage.buckets.create": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					name: string;
+					region_id: string;
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"storage.buckets.get": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"storage.buckets.delete": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"storage.buckets.update": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					/** @enum {string} */
+					visibility?: "private" | "public";
+					cors_rules?: {
+						allowed_origins: ("*" | string)[];
+						allowed_methods: ("GET" | "PUT" | "POST" | "DELETE" | "HEAD")[];
+						/** @default [] */
+						allowed_headers?: string[];
+						/** @default [] */
+						expose_headers?: string[];
+						max_age_seconds: number;
+					}[];
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"storage.objects.list": {
+		parameters: {
+			query?: {
+				prefix?: "" | string;
+				search?: string;
+				cursor?: string;
+				limit?: number;
+			};
+			header?: never;
+			path: {
+				bucketId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"storage.objects.download": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				bucketId: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					key: string;
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"storage.objects.upload": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				bucketId: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					key: string;
+					content_type: string;
+					size: number;
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"storage.objects.remove": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				bucketId: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					keys: string[];
+					prefixes: ("" | string)[];
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"storage.keys.list": {
+		parameters: {
+			query?: {
+				limit?: number;
+				cursor?: string;
+				search?: string;
+				bucketId?: string;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"storage.keys.create": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					name: string;
+					/** @enum {string} */
+					permission: "read" | "read_write";
+					buckets: "all" | string[];
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"storage.keys.revoke": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
 			cookie?: never;
 		};
 		requestBody?: never;
@@ -15276,6 +19953,41 @@ export interface operations {
 			};
 		};
 	};
+	"variables.remove": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
 	"variables.update": {
 		parameters: {
 			query?: never;
@@ -15297,6 +20009,113 @@ export interface operations {
 				};
 			};
 		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"variables.link": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				variableId: string;
+				resourceId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"variables.unlink": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				variableId: string;
+				resourceId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
+	"variables.reveal": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
 		responses: {
 			/** @description Success */
 			200: {
