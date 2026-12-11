@@ -50,6 +50,17 @@ import {
 	rollbackDeployment,
 } from "#/commands/deployments";
 import {
+	addDnsRecord,
+	addDnsZone,
+	exportDnsRecords,
+	getDnsZone,
+	importDnsRecords,
+	listDnsRecords,
+	listDnsZones,
+	removeDnsRecord,
+	removeDnsZone,
+} from "#/commands/dns";
+import {
 	addDomain,
 	removeDomain,
 	setPrimaryDomain,
@@ -645,6 +656,61 @@ pulse
 	.command("debug <id>")
 	.description("Stream live Pulse events.")
 	.action(debugPulseApp);
+
+const dns = program
+	.command("dns")
+	.description("Manage domains and DNS records.");
+const dnsZones = dns.command("zones").description("Manage DNS zones.");
+dnsZones
+	.command("ls")
+	.description("List domains in the team.")
+	.option("--search <query>", "filter by domain name")
+	.option("--status <status>", "filter by status")
+	.action(listDnsZones);
+dnsZones
+	.command("get <name>")
+	.description("Show domain details.")
+	.action(getDnsZone);
+dnsZones
+	.command("add <name>")
+	.description("Add a domain zone.")
+	.action(addDnsZone);
+dnsZones
+	.command("rm <name>")
+	.description("Remove a domain zone.")
+	.action(removeDnsZone);
+
+const dnsRecords = dns.command("records").description("Manage DNS records.");
+dnsRecords
+	.command("ls <domain>")
+	.description("List DNS records for a domain.")
+	.option("--type <type>", "filter by record type")
+	.option("--search <query>", "search records")
+	.option("--page <n>", "page number")
+	.action(listDnsRecords);
+dnsRecords
+	.command("add <domain>")
+	.description("Add a DNS record.")
+	.requiredOption("--type <type>", "record type (A, AAAA, CNAME, TXT, MX, ...)")
+	.requiredOption("--name <name>", "record name")
+	.requiredOption("--content <content>", "record value")
+	.option("--ttl <seconds>", "TTL in seconds (1..86400)")
+	.option("--proxied", "proxy traffic through the edge")
+	.option("--priority <n>", "priority (0..65535)")
+	.option("--comment <text>", "record comment")
+	.action(addDnsRecord);
+dnsRecords
+	.command("rm <domain> <id>")
+	.description("Delete a DNS record.")
+	.action(removeDnsRecord);
+dnsRecords
+	.command("import <domain> <file>")
+	.description("Import DNS records from a BIND zone file.")
+	.action(importDnsRecords);
+dnsRecords
+	.command("export <domain> [file]")
+	.description("Export DNS records as a BIND zone file.")
+	.action(exportDnsRecords);
 
 await program.parseAsync().catch((error: unknown) => {
 	if (!(error instanceof CliError)) throw error;
