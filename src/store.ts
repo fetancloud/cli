@@ -27,19 +27,17 @@ const updateCachePath = () => join(configDir(), "update-check.json");
 const localProjectPath = (dir = process.cwd()) =>
 	join(dir, ".fetan", "project.json");
 
-export async function findProjectPath(startDir = process.cwd()) {
-	let current = startDir;
-	for (;;) {
-		const candidate = localProjectPath(current);
-		const found = await access(candidate).then(
-			() => true,
-			() => false,
-		);
-		if (found) return candidate;
-		const parent = dirname(current);
-		if (parent === current) return null;
-		current = parent;
-	}
+export async function findProjectPath(
+	dir = process.cwd(),
+): Promise<string | null> {
+	const candidate = localProjectPath(dir);
+	const found = await access(candidate).then(
+		() => true,
+		() => false,
+	);
+	if (found) return candidate;
+	if (dirname(dir) === dir) return null;
+	return findProjectPath(dirname(dir));
 }
 
 export async function readStoredToken() {
@@ -101,10 +99,10 @@ export async function deleteProject() {
 }
 
 export async function readUpdateCache() {
-	return readFile(updateCachePath(), "utf8").then(
-		(text) => UpdateCache.parse(JSON.parse(text)),
-		() => null,
-	);
+	// a missing or corrupt cache just means checking again.
+	return readFile(updateCachePath(), "utf8")
+		.then((text) => UpdateCache.parse(JSON.parse(text)))
+		.catch(() => null);
 }
 
 export async function writeUpdateCache(cache: UpdateCache) {

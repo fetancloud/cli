@@ -25,18 +25,14 @@ export async function runCommand(command: string[]) {
 	process.on("SIGINT", onSigint);
 	process.on("SIGTERM", onSigterm);
 
-	try {
-		const code = await new Promise<number | null>((resolve, reject) => {
-			child.once("error", (error) => {
-				reject(new CliError(`Couldn't run ${executable}: ${error.message}`));
-			});
-			child.once("close", (exitCode) => {
-				resolve(exitCode);
-			});
+	const code = await new Promise<number | null>((resolve, reject) => {
+		child.once("error", (error) => {
+			reject(new CliError(`Couldn't run ${executable}: ${error.message}`));
 		});
-		process.exitCode = code ?? 1;
-	} finally {
+		child.once("close", resolve);
+	}).finally(() => {
 		process.off("SIGINT", onSigint);
 		process.off("SIGTERM", onSigterm);
-	}
+	});
+	process.exitCode = code ?? 1;
 }

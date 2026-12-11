@@ -123,8 +123,6 @@ import {
 } from "#/commands/volumes";
 import { version } from "#/package.json";
 
-const commandState: { name?: string } = {};
-
 const program = new Command("fetan")
 	.description("Deploy and manage Fetan applications.")
 	.version(version)
@@ -134,10 +132,12 @@ const program = new Command("fetan")
 	.option("--team <id>", "override the team id")
 	.option("--app <id>", "override the application id")
 	.option("-y, --yes", "skip confirmation prompts")
-	.hook("preAction", (command, actionCommand) => {
+	.hook("preAction", (command) => {
 		setGlobalOptions(command.optsWithGlobals<GlobalOptions>());
-		commandState.name = actionCommand.name();
-	});
+	})
+	.hook("postAction", (_, actionCommand) =>
+		maybeNotifyUpdate(actionCommand.name()),
+	);
 
 program.command("login").description("Sign in.").action(login);
 program.command("logout").description("Sign out.").action(logout);
@@ -722,11 +722,8 @@ dnsRecords
 	.description("Export DNS records as a BIND zone file.")
 	.action(exportDnsRecords);
 
-await program
-	.parseAsync()
-	.then(() => maybeNotifyUpdate(commandState.name))
-	.catch((error: unknown) => {
-		if (!(error instanceof CliError)) throw error;
-		console.error(styleText("red", error.message, { stream: process.stderr }));
-		process.exitCode = 1;
-	});
+await program.parseAsync().catch((error: unknown) => {
+	if (!(error instanceof CliError)) throw error;
+	console.error(styleText("red", error.message, { stream: process.stderr }));
+	process.exitCode = 1;
+});

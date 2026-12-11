@@ -144,15 +144,11 @@ export async function linked(explicitAppId?: string) {
 
 export async function listAllPages<T>(
 	fetchPage: (cursor?: string) => Promise<Page<T>>,
-) {
-	const items: T[] = [];
-	let cursor: string | undefined;
-	for (;;) {
-		const page = await fetchPage(cursor);
-		items.push(...page.items);
-		if (!page.nextCursor) return items;
-		cursor = page.nextCursor;
-	}
+	cursor?: string,
+): Promise<T[]> {
+	const page = await fetchPage(cursor);
+	if (!page.nextCursor) return page.items;
+	return [...page.items, ...(await listAllPages(fetchPage, page.nextCursor))];
 }
 
 export function unwrap<T>(result: Result<T, { message: string }>) {

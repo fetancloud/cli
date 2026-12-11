@@ -1,14 +1,16 @@
-import { spawn, spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmod, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { promisify } from "node:util";
 import { unzipSync } from "fflate";
 import { z } from "zod";
 import { CliError, getGlobalOptions, isJson, note, printJson } from "#/cli";
-import { version as currentVersion } from "#/package.json";
+import { version } from "#/package.json";
 import { readUpdateCache, writeUpdateCache } from "#/store";
 
 const REPO = "fetancloud/cli";
+const run = promisify(execFile);
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 const ReleaseSchema = z.object({
@@ -30,11 +32,11 @@ export function compareSemver(a: string, b: string) {
 			.map((part) => Number(part) || 0);
 	const left = parse(a);
 	const right = parse(b);
-	for (let index = 0; index < 3; index += 1) {
-		const diff = (left[index] ?? 0) - (right[index] ?? 0);
-		if (diff !== 0) return diff > 0 ? 1 : -1;
-	}
-	return 0;
+	return Math.sign(
+		[0, 1, 2]
+			.map((index) => (left[index] ?? 0) - (right[index] ?? 0))
+			.find((diff) => diff !== 0) ?? 0,
+	);
 }
 
 export function isStandaloneBinary(execPath = process.execPath) {
@@ -85,7 +87,7 @@ async function fetchRelease(tag?: string, signal?: AbortSignal) {
 	const response = await fetch(endpoint, {
 		headers: {
 			accept: "application/vnd.github+json",
-			"user-agent": `fetan-cli/${currentVersion}`,
+			"user-agent": `fetan-cli/${version}`,
 		},
 		signal,
 	});
@@ -99,39 +101,12 @@ async function fetchRelease(tag?: string, signal?: AbortSignal) {
 
 async function downloadBuffer(url: string) {
 	const response = await fetch(url, {
-		headers: { "user-agent": `fetan-cli/${currentVersion}` },
+		headers: { "user-agent": `fetan-cli/${version}` },
 	});
 	if (!response.ok) {
 		throw new CliError(`Download failed with status ${response.status}.`);
 	}
 	return Buffer.from(await response.arrayBuffer());
-}
-
-function extractTarGz(archivePath: string, destinationDir: string) {
-	return new Promise<void>((resolve, reject) => {
-		const child = spawn("tar", ["-xzf", archivePath, "-C", destinationDir], {
-			stdio: ["ignore", "ignore", "pipe"],
-		});
-		const stderrChunks: Buffer[] = [];
-		child.stderr.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
-		child.on("error", (error) => {
-			reject(new CliError(`Failed to run tar: ${error.message}`));
-		});
-		child.on("close", (code) => {
-			if (code === 0) {
-				resolve();
-				return;
-			}
-			const stderr = Buffer.concat(stderrChunks).toString("utf8").trim();
-			reject(
-				new CliError(
-					stderr
-						? `Failed to extract archive: ${stderr}`
-						: `tar exited with status ${code ?? "unknown"}.`,
-				),
-			);
-		});
-	});
 }
 
 async function replaceBinary(archiveBytes: Buffer, assetName: string) {
@@ -153,6 +128,7 @@ async function replaceBinary(archiveBytes: Buffer, assetName: string) {
 		await rm(backup, { force: true });
 		await rename(targetPath, backup);
 		await rename(staged, targetPath);
+		// Windows can't delete the running exe; the next upgrade removes the leftover.
 		await rm(backup, { force: true }).catch(() => {});
 		return;
 	}
@@ -161,7 +137,11 @@ async function replaceBinary(archiveBytes: Buffer, assetName: string) {
 	const archivePath = join(tmpDir, assetName);
 	const extracted = join(tmpDir, "fetan");
 	await writeFile(archivePath, archiveBytes)
-		.then(() => extractTarGz(archivePath, tmpDir))
+		.then(() =>
+			run("tar", ["-xzf", archivePath, "-C", tmpDir]).catch((error: Error) => {
+				throw new CliError(`Couldn't extract the release: ${error.message}`);
+			}),
+		)
 		.then(() => chmod(extracted, 0o755))
 		.then(() => rename(extracted, targetPath))
 		.finally(() => rm(tmpDir, { recursive: true, force: true }));
@@ -172,16 +152,16 @@ export async function upgrade(options: { version?: string; force?: boolean }) {
 	const latest = release.tag_name.replace(/^v/, "");
 	await writeUpdateCache({ checkedAt: Date.now(), latest }).catch(() => {});
 
-	if (!options.force && compareSemver(latest, currentVersion) <= 0) {
+	if (!options.force && compareSemver(latest, version) <= 0) {
 		if (isJson()) {
 			printJson({
 				updated: false,
-				currentVersion,
+				currentVersion: version,
 				latestVersion: latest,
 			});
 			return;
 		}
-		console.log(`fetan is already up to date (v${currentVersion}).`);
+		console.log(`fetan is already up to date (v${version}).`);
 		return;
 	}
 
@@ -190,14 +170,14 @@ export async function upgrade(options: { version?: string; force?: boolean }) {
 			printJson({
 				updated: false,
 				installMethod: "npm",
-				currentVersion,
+				currentVersion: version,
 				latestVersion: latest,
 				command: "npm install -g @fetan/cli@latest",
 			});
 			return;
 		}
 		console.log(
-			`Update available (v${currentVersion} -> v${latest}). Installed via npm — run \`npm install -g @fetan/cli@latest\`.`,
+			`Update available (v${version} -> v${latest}). Installed via npm — run \`npm install -g @fetan/cli@latest\`.`,
 		);
 		return;
 	}
@@ -239,12 +219,12 @@ export async function upgrade(options: { version?: string; force?: boolean }) {
 	if (isJson()) {
 		printJson({
 			updated: true,
-			previousVersion: currentVersion,
+			previousVersion: version,
 			version: latest,
 		});
 		return;
 	}
-	console.log(`Updated fetan from v${currentVersion} to v${latest}.`);
+	console.log(`Updated fetan from v${version} to v${latest}.`);
 }
 
 export async function maybeNotifyUpdate(commandName?: string) {
@@ -259,12 +239,12 @@ export async function maybeNotifyUpdate(commandName?: string) {
 		return;
 	}
 	const cached = await readUpdateCache();
-	if (cached && compareSemver(cached.latest, currentVersion) > 0) {
+	if (cached && compareSemver(cached.latest, version) > 0) {
 		const command = isStandaloneBinary()
 			? "fetan upgrade"
 			: "npm install -g @fetan/cli@latest";
 		note(
-			`\nUpdate available: v${currentVersion} -> v${cached.latest}. Run \`${command}\`.`,
+			`\nUpdate available: v${version} -> v${cached.latest}. Run \`${command}\`.`,
 		);
 	}
 	if (cached && Date.now() - cached.checkedAt < CHECK_INTERVAL_MS) return;

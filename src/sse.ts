@@ -1,3 +1,4 @@
+import { Result } from "neverthrow";
 import { apiUrl, failureMessage } from "./api";
 import { CliError } from "./cli";
 
@@ -20,8 +21,12 @@ export async function* parseSse<T>(
 				const parsed = parseFrame(raw);
 				if (!parsed || parsed.event === "ping") continue;
 				if (parsed.event === "error") {
-					const payload = safeJson<{ message?: string }>(parsed.data);
-					throw new CliError(payload?.message ?? "Stream failed.");
+					const message = Result.fromThrowable(
+						() => JSON.parse(parsed.data) as { message?: string },
+					)()
+						.map((payload) => payload.message)
+						.unwrapOr(undefined);
+					throw new CliError(message ?? "Stream failed.");
 				}
 				if (parsed.data) yield JSON.parse(parsed.data) as T;
 			}
@@ -47,14 +52,6 @@ function parseFrame(raw: string) {
 	});
 	if (dataLines.length === 0 && event === "message") return null;
 	return { event, data: dataLines.join("\n") };
-}
-
-function safeJson<T>(text: string): T | null {
-	try {
-		return JSON.parse(text) as T;
-	} catch {
-		return null;
-	}
 }
 
 export async function* streamSse<T>(

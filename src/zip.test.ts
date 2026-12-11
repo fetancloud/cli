@@ -1,8 +1,8 @@
-import assert from "node:assert/strict";
+import { deepEqual } from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import { test } from "node:test";
 import { listFiles } from "./zip";
 
 async function scratch() {
@@ -30,7 +30,7 @@ test("keeps files that .gitignore allows and always skips .git and .fetan", asyn
 	const root = await scratch();
 	await writeFile(join(root, ".gitignore"), "dist/\n*.log\nnode_modules/\n");
 	try {
-		assert.deepEqual(await listFiles(root), [
+		deepEqual(await listFiles(root), [
 			".gitignore",
 			"README.md",
 			"src/index.ts",
@@ -50,7 +50,7 @@ test("without a .gitignore only .git and .fetan are skipped", async () => {
 		writeFile(join(root, ".fetan", "project.json"), "{}\n"),
 	]);
 	try {
-		assert.deepEqual(await listFiles(root), ["app.ts"]);
+		deepEqual(await listFiles(root), ["app.ts"]);
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}
@@ -63,7 +63,7 @@ test("applies .fetanignore and nested .gitignore rules", async () => {
 	await writeFile(join(root, "src", ".gitignore"), "*.secret\n");
 	await writeFile(join(root, "src", "keys.secret"), "secret\n");
 	try {
-		assert.deepEqual(await listFiles(root), [
+		deepEqual(await listFiles(root), [
 			".fetanignore",
 			".gitignore",
 			"debug.log",
