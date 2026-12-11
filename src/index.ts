@@ -39,8 +39,19 @@ program
 program
 	.command("logs")
 	.description("Show the application's logs.")
+	.option("--source <source>", "runtime, build, or cron")
+	.option("--build-id <id>", "filter by build id")
+	.option("--deployment-id <id>", "filter by deployment id")
+	.option("--job-run-id <id>", "filter by cron run id")
+	.option("--instance <name>", "filter by instance")
+	.option("--stream <stream>", "stdout or stderr")
+	.option("--level <level>", "debug, info, warn, or error")
+	.option("-n, --limit <n>", "number of lines (1..1000)", "200")
 	.option("--since <time>", "start at 30m, 2h or an ISO time ago")
-	.option("-f, --follow", "keep printing new logs")
+	.option("--until <time>", "end at 30m, 2h or an ISO time ago")
+	.option("--search <text>", "search log lines")
+	.option("--timestamps", "print timestamps")
+	.option("-f, --follow", "keep streaming new logs")
 	.action(logs);
 program
 	.command("open")

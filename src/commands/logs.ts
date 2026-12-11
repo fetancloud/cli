@@ -1,15 +1,39 @@
-import { scheduler } from "node:timers/promises";
 import { type Api, linked, send } from "#/api";
-import { CliError } from "#/cli";
+import { CliError, isJson, printJson } from "#/cli";
+import { streamSse } from "#/sse";
+
+export type LogEntry = {
+	timestamp: string;
+	line: string;
+	stream?: "stdout" | "stderr";
+	instance?: string;
+	level?: string;
+};
 
 type LogPage = {
-	entries: { timestamp: string; line: string }[];
+	entries: LogEntry[];
 	nextCursor: string | null;
+};
+
+export type LogOptions = {
+	source?: "runtime" | "build" | "cron";
+	buildId?: string;
+	deploymentId?: string;
+	jobRunId?: string;
+	instance?: string;
+	stream?: "stdout" | "stderr";
+	level?: "debug" | "info" | "warn" | "error";
+	limit?: string;
+	since?: string;
+	until?: string;
+	search?: string;
+	timestamps?: boolean;
+	follow?: boolean;
 };
 
 const units = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
 
-function parseSince(value: string) {
+function parseTime(value: string, flag: string) {
 	const match = /^(\d+)([smhd])$/.exec(value);
 	const date = match
 		? new Date(
@@ -17,9 +41,13 @@ function parseSince(value: string) {
 			)
 		: new Date(value);
 	if (Number.isNaN(date.getTime())) {
-		throw new CliError(`--since takes 30m, 2h or an ISO time, not ${value}.`);
+		throw new CliError(`${flag} takes 30m, 2h or an ISO time, not ${value}.`);
 	}
 	return date.toISOString();
+}
+
+export function formatLogLine(entry: LogEntry, timestamps?: boolean) {
+	return timestamps ? `${entry.timestamp}  ${entry.line}` : entry.line;
 }
 
 // prints every line after the cursor and returns the cursor to continue from.
@@ -43,26 +71,72 @@ export async function drain(
 		: (page.entries.at(-1)?.timestamp ?? cursor);
 }
 
-export async function logs(options: { since?: string; follow?: boolean }) {
-	const { api, applicationId } = await linked();
+export async function logs(options: LogOptions) {
+	const limit = options.limit ? Number(options.limit) : 200;
+	if (!Number.isInteger(limit) || limit < 1 || limit > 1000) {
+		throw new CliError("--limit must be an integer between 1 and 1000.");
+	}
+	const since = options.since && parseTime(options.since, "--since");
+	const until = options.until && parseTime(options.until, "--until");
+	const { api, token, teamId, applicationId } = await linked();
 	const recent = await send<LogPage>(
 		api.GET("/applications/{id}/logs", {
 			params: {
 				path: { id: applicationId },
 				query: {
 					order: "backward",
-					limit: 200,
-					since: options.since && parseSince(options.since),
+					limit,
+					source: options.source,
+					buildId: options.buildId,
+					deploymentId: options.deploymentId,
+					jobRunId: options.jobRunId,
+					instance: options.instance,
+					stream: options.stream,
+					level: options.level,
+					since,
+					until,
+					search: options.search,
 				},
 			},
 		}),
 	);
 	const entries = recent.entries.reverse();
-	entries.forEach((entry) => console.log(entry.line));
+	if (isJson() && !options.follow) {
+		printJson(entries);
+		return;
+	}
+	entries.forEach((entry) =>
+		console.log(
+			isJson()
+				? JSON.stringify(entry)
+				: formatLogLine(entry, options.timestamps),
+		),
+	);
 	if (!options.follow) return;
-	let cursor = entries.at(-1)?.timestamp;
-	for (;;) {
-		await scheduler.wait(2000);
-		cursor = await drain(api, applicationId, cursor);
+
+	const tailSince = entries.at(-1)?.timestamp ?? since;
+	for await (const entry of streamSse<LogEntry>(
+		`/applications/${applicationId}/logs/tail`,
+		{
+			token,
+			teamId,
+			query: {
+				source: options.source,
+				buildId: options.buildId,
+				deploymentId: options.deploymentId,
+				jobRunId: options.jobRunId,
+				instance: options.instance,
+				stream: options.stream,
+				level: options.level,
+				since: tailSince,
+				search: options.search,
+			},
+		},
+	)) {
+		console.log(
+			isJson()
+				? JSON.stringify(entry)
+				: formatLogLine(entry, options.timestamps),
+		);
 	}
 }
