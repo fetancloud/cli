@@ -18,7 +18,13 @@ import {
 	listDeployments,
 	rollbackDeployment,
 } from "#/commands/deployments";
-import { addDomain, showDomains, verifyDomain } from "#/commands/domains";
+import {
+	addDomain,
+	removeDomain,
+	setPrimaryDomain,
+	showDomains,
+	verifyDomain,
+} from "#/commands/domains";
 import {
 	importVariables,
 	linkVariable,
@@ -223,11 +229,21 @@ domains.command("ls").description("List domains.").action(showDomains);
 domains
 	.command("add <hostname>")
 	.description("Add a custom domain.")
+	.option("--port <n>", "target port")
 	.action(addDomain);
 domains
 	.command("verify <hostname>")
 	.description("Check a domain's DNS.")
+	.option("--wait", "wait until verification completes")
 	.action(verifyDomain);
+domains
+	.command("primary <hostname>")
+	.description("Set a domain as the primary domain.")
+	.action(setPrimaryDomain);
+domains
+	.command("rm <hostname>")
+	.description("Remove a custom domain.")
+	.action(removeDomain);
 
 await program.parseAsync().catch((error: unknown) => {
 	if (!(error instanceof CliError)) throw error;
