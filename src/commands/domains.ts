@@ -1,5 +1,5 @@
 import { type Api, linked, send } from "#/api";
-import { CliError } from "#/cli";
+import { CliError, note } from "#/cli";
 
 type Domain = {
 	id: string;
@@ -18,6 +18,8 @@ const listDomains = (api: Api, resourceId: string) =>
 export async function showDomains() {
 	const { api, applicationId } = await linked();
 	const domains = await listDomains(api, applicationId);
+	if (domains.length === 0)
+		note("No domains yet. Add one with `fetan domains add <hostname>`.");
 	domains.forEach((domain) =>
 		console.log(
 			[

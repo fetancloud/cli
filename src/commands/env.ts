@@ -1,5 +1,5 @@
 import { linked, send } from "#/api";
-import { CliError } from "#/cli";
+import { CliError, note } from "#/cli";
 
 type Variable = { key: string; value: string | null; sensitive: boolean };
 
@@ -10,6 +10,8 @@ export async function listVariables() {
 			params: { path: { resourceId: applicationId } },
 		}),
 	);
+	if (variables.length === 0)
+		note("No variables yet. Add one with `fetan env set KEY=VALUE`.");
 	variables.forEach((variable) =>
 		console.log(
 			`${variable.key}=${variable.sensitive ? "<hidden>" : (variable.value ?? "")}`,
