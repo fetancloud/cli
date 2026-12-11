@@ -51,12 +51,12 @@ export async function login() {
 	await open(code.verification_uri_complete);
 	const progress = spinner();
 	progress.start("Waiting for approval");
+	// the spinner's timer keeps the process alive until it is cleared, even after an error.
 	const token = await approval(
 		code,
 		code.interval,
 		Date.now() + code.expires_in * 1000,
-	);
-	progress.stop("Approved");
+	).finally(() => progress.clear());
 	await saveToken(token);
 	console.log("Signed in.");
 }
