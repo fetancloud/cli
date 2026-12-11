@@ -69,6 +69,16 @@ import { init, link, unlink } from "#/commands/link";
 import { logs } from "#/commands/logs";
 import { openApplication } from "#/commands/open";
 import {
+	createPulseApp,
+	debugPulseApp,
+	getPulseApp,
+	listPulseApps,
+	removePulseApp,
+	revealPulseSecret,
+	rotatePulseKey,
+	sendPulseEvent,
+} from "#/commands/pulse";
+import {
 	createRegistryRepo,
 	listRegistryRepos,
 	listRegistryTags,
@@ -592,6 +602,49 @@ ai.command("logs")
 ai.command("log <id>")
 	.description("Show an AI Gateway request log entry.")
 	.action(getAiLog);
+
+const pulse = program
+	.command("pulse")
+	.description("Manage Pulse realtime apps.");
+pulse
+	.command("ls")
+	.description("List Pulse apps.")
+	.option("--search <query>", "filter by name")
+	.option("--status <status>", "active or disabled")
+	.action(listPulseApps);
+pulse.command("get <id>").description("Show a Pulse app.").action(getPulseApp);
+pulse
+	.command("create <name>")
+	.description("Create a Pulse app.")
+	.option("--client-events", "allow client-to-client events")
+	.option("--user-auth", "require user authentication")
+	.option("--origin <origin...>", "allowed origins")
+	.action(createPulseApp);
+pulse
+	.command("rm <id>")
+	.description("Delete a Pulse app.")
+	.action(removePulseApp);
+pulse
+	.command("secret <id>")
+	.description("Reveal a Pulse app secret.")
+	.action(revealPulseSecret);
+pulse
+	.command("rotate-key <id>")
+	.description("Rotate a Pulse app secret.")
+	.option("--grace-hours <n>", "grace window in hours (1..720)")
+	.action(rotatePulseKey);
+pulse
+	.command("send <id>")
+	.description("Publish a Pulse event.")
+	.requiredOption("--channel <channel>", "channel name")
+	.requiredOption("--event <event>", "event name")
+	.requiredOption("--data <json>", "event payload string")
+	.option("--socket-id <id>", "exclude sender socket id")
+	.action(sendPulseEvent);
+pulse
+	.command("debug <id>")
+	.description("Stream live Pulse events.")
+	.action(debugPulseApp);
 
 await program.parseAsync().catch((error: unknown) => {
 	if (!(error instanceof CliError)) throw error;
