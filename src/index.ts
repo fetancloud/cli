@@ -3,6 +3,15 @@ import { Command } from "commander";
 import { CliError, type GlobalOptions, setGlobalOptions } from "#/cli";
 import { login, logout, whoami } from "#/commands/account";
 import {
+	createAiKey,
+	getAiLog,
+	getAiModel,
+	listAiKeys,
+	listAiLogs,
+	listAiModels,
+	revokeAiKey,
+} from "#/commands/ai";
+import {
 	createAppCommand,
 	getApp,
 	listApps,
@@ -543,6 +552,46 @@ storage
 	.description("Delete objects or prefixes in a bucket.")
 	.option("--prefix", "delete keys as prefixes")
 	.action(removeObjects);
+
+const ai = program.command("ai").description("Manage the AI Gateway.");
+const aiModels = ai.command("models").description("Browse AI models.");
+aiModels
+	.command("ls")
+	.description("List available models.")
+	.option("--search <query>", "search model names")
+	.option("--author <author>", "filter by author")
+	.option(
+		"--capability <cap>",
+		"tools, reasoning, structured_outputs, or vision",
+	)
+	.action(listAiModels);
+aiModels
+	.command("get <id>")
+	.description("Show model details and pricing.")
+	.action(getAiModel);
+const aiKeys = ai.command("keys").description("Manage AI Gateway keys.");
+aiKeys.command("ls").description("List AI keys.").action(listAiKeys);
+aiKeys
+	.command("create")
+	.description("Create an AI Gateway key.")
+	.requiredOption("--name <name>", "key name")
+	.option("--budget-santim <n>", "monthly spend cap in santim")
+	.option("--expires <iso>", "expiration timestamp")
+	.action(createAiKey);
+aiKeys
+	.command("revoke <id>")
+	.description("Revoke an AI Gateway key.")
+	.action(revokeAiKey);
+ai.command("logs")
+	.description("List recent AI Gateway request logs.")
+	.option("--key-id <id>", "filter by key id")
+	.option("--model <id>", "filter by model id")
+	.option("--status <status>", "success or error")
+	.option("-n, --limit <n>", "number of entries (1..100)", "20")
+	.action(listAiLogs);
+ai.command("log <id>")
+	.description("Show an AI Gateway request log entry.")
+	.action(getAiLog);
 
 await program.parseAsync().catch((error: unknown) => {
 	if (!(error instanceof CliError)) throw error;
