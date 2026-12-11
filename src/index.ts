@@ -61,6 +61,16 @@ import { logs } from "#/commands/logs";
 import { openApplication } from "#/commands/open";
 import { runCommand } from "#/commands/run";
 import { ssh } from "#/commands/ssh";
+import {
+	createVolume,
+	createVolumeSnapshot,
+	deleteVolumeSnapshot,
+	listVolumes,
+	listVolumeSnapshots,
+	removeVolume,
+	resizeVolume,
+	restoreVolumeSnapshot,
+} from "#/commands/volumes";
 import { version } from "#/package.json";
 
 const program = new Command("fetan")
@@ -387,6 +397,41 @@ cron
 	.option("--timestamps", "print timestamps")
 	.option("-f, --follow", "keep streaming logs")
 	.action(cronLogs);
+
+const volumes = program.command("volumes").description("Manage volumes.");
+volumes.command("ls").description("List volumes.").action(listVolumes);
+volumes
+	.command("create")
+	.description("Create a volume.")
+	.requiredOption("--name <name>", "volume name")
+	.requiredOption("--mount <path>", "mount path inside the container")
+	.requiredOption("--size-mb <mb>", "volume size in MB")
+	.action(createVolume);
+volumes
+	.command("resize <volumeId>")
+	.description("Resize a volume.")
+	.requiredOption("--size-mb <mb>", "new size in MB")
+	.action(resizeVolume);
+volumes
+	.command("rm <volumeId>")
+	.description("Delete a volume.")
+	.action(removeVolume);
+volumes
+	.command("snapshots <volumeId>")
+	.description("List snapshots for a volume.")
+	.action(listVolumeSnapshots);
+volumes
+	.command("snapshot <volumeId>")
+	.description("Create a snapshot of a volume.")
+	.action(createVolumeSnapshot);
+volumes
+	.command("delete-snapshot <volumeId> <snapshotId>")
+	.description("Delete a volume snapshot.")
+	.action(deleteVolumeSnapshot);
+volumes
+	.command("restore <volumeId> <snapshotId>")
+	.description("Restore a volume from a snapshot.")
+	.action(restoreVolumeSnapshot);
 
 await program.parseAsync().catch((error: unknown) => {
 	if (!(error instanceof CliError)) throw error;
