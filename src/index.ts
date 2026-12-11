@@ -11,6 +11,16 @@ import {
 	resumeApp,
 	scaleApp,
 } from "#/commands/apps";
+import {
+	createCron,
+	cronLogs,
+	disableCron,
+	enableCron,
+	listCron,
+	listCronRuns,
+	removeCron,
+	runCron,
+} from "#/commands/cron";
 import { deploy } from "#/commands/deploy";
 import {
 	cancelDeployment,
@@ -258,6 +268,61 @@ domains
 	.command("rm <hostname>")
 	.description("Remove a custom domain.")
 	.action(removeDomain);
+
+const cron = program.command("cron").description("Manage cron jobs.");
+cron.command("ls").description("List cron jobs.").action(listCron);
+cron
+	.command("create")
+	.description("Create a cron job.")
+	.requiredOption("--name <name>", "job name")
+	.requiredOption("--schedule <expr>", "cron expression")
+	.requiredOption("--command <cmd>", "command to run")
+	.option("--timezone <tz>", "IANA timezone", "UTC")
+	.option("--size <size>", "instance size (nano..2xlarge)", "micro")
+	.option("--disabled", "create the job disabled")
+	.action(
+		(options: {
+			name: string;
+			schedule: string;
+			command: string;
+			timezone?: string;
+			size?: string;
+			disabled?: boolean;
+		}) =>
+			createCron({
+				name: options.name,
+				schedule: options.schedule,
+				command: options.command,
+				timezone: options.timezone,
+				size: options.size,
+				enabled: !options.disabled,
+			}),
+	);
+cron
+	.command("enable <id>")
+	.description("Enable a cron job.")
+	.action(enableCron);
+cron
+	.command("disable <id>")
+	.description("Disable a cron job.")
+	.action(disableCron);
+cron.command("rm <id>").description("Delete a cron job.").action(removeCron);
+cron
+	.command("run <id>")
+	.description("Trigger a cron job immediately.")
+	.action(runCron);
+cron
+	.command("runs [workloadId]")
+	.description("List cron job runs.")
+	.option("-n, --limit <n>", "number of runs", "20")
+	.action(listCronRuns);
+cron
+	.command("logs <runId>")
+	.description("Show logs for a cron run.")
+	.option("-n, --limit <n>", "number of lines", "200")
+	.option("--timestamps", "print timestamps")
+	.option("-f, --follow", "keep streaming logs")
+	.action(cronLogs);
 
 await program.parseAsync().catch((error: unknown) => {
 	if (!(error instanceof CliError)) throw error;
