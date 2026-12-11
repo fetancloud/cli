@@ -1,37 +1,80 @@
-import { type Application, createApi, type Page, send } from "#/api";
-import { pick } from "#/cli";
-import { requireToken, writeProject } from "#/store";
+import { type Application, createApi, pickTeam, send } from "#/api";
+import { CliError, getGlobalOptions, isJson, pick, printJson } from "#/cli";
+import { createApp, type CreateAppOptions, listAllApps } from "#/commands/apps";
+import { deleteProject, requireToken, writeProject } from "#/store";
 
-type Organization = { name: string; teams: { id: string; name: string }[] };
-
-export async function link() {
+export async function link(options: { team?: string; app?: string } = {}) {
 	const token = await requireToken();
-	const organizations = await send<Organization[]>(
-		createApi(token).GET("/organizations"),
-	);
-	const team = await pick({
-		message: "Choose a team",
-		empty: "You aren't in a team yet.",
-		items: organizations.flatMap((organization) =>
-			organization.teams.map((team) => ({
-				...team,
-				label: `${organization.name} / ${team.name}`,
-			})),
-		),
-		label: (team) => team.label,
-	});
-	// the first 100 cover a team today; past that, link needs a server-side search.
-	const applications = await send<Page<Application>>(
-		createApi(token, team.id).GET("/applications", {
-			params: { query: { limit: 100 } },
+	const globals = getGlobalOptions();
+	const teamId =
+		options.team ??
+		globals.team ??
+		process.env.FETAN_TEAM_ID ??
+		(await pickTeam(token)).id;
+	const api = createApi(token, teamId);
+	const applications = await listAllApps(api);
+	const targetApp = options.app ?? globals.app ?? process.env.FETAN_APP_ID;
+	const application: Application = targetApp
+		? (() => {
+				const found = applications.find(
+					(entry) => entry.id === targetApp || entry.name === targetApp,
+				);
+				if (!found) {
+					throw new CliError(`Application ${targetApp} was not found.`);
+				}
+				return found;
+			})()
+		: await pick({
+				message: "Choose an application",
+				empty: "This team has no applications yet.",
+				nonInteractiveHint:
+					"Multiple applications found. Pass --app <id|name>.",
+				items: applications,
+				label: (entry) => entry.name,
+			});
+	await writeProject({ teamId, applicationId: application.id });
+	if (isJson()) {
+		printJson({
+			teamId,
+			applicationId: application.id,
+			name: application.name,
+		});
+		return;
+	}
+	console.log(`Linked this directory to ${application.name}.`);
+}
+
+export async function unlink() {
+	const removed = await deleteProject();
+	if (!removed) {
+		throw new CliError("This directory isn't linked to an application.");
+	}
+	if (isJson()) {
+		printJson({ unlinked: true });
+		return;
+	}
+	console.log("Unlinked this directory.");
+}
+
+export async function init(options: CreateAppOptions) {
+	const created = await createApp(options);
+	await writeProject({ teamId: created.teamId, applicationId: created.id });
+	if (isJson()) {
+		printJson({
+			teamId: created.teamId,
+			applicationId: created.id,
+			name: created.name,
+		});
+		return;
+	}
+	const application = await send<Application>(
+		created.api.GET("/applications/{id}", {
+			params: { path: { id: created.id } },
 		}),
 	);
-	const application = await pick({
-		message: "Choose an application",
-		empty: `${team.name} has no applications yet.`,
-		items: applications.items,
-		label: (application) => application.name,
-	});
-	await writeProject({ teamId: team.id, applicationId: application.id });
-	console.log(`Linked this directory to ${application.name}.`);
+	const hostname =
+		application.primary_hostname ?? application.generated_hostname;
+	console.log(
+		`Created and linked ${created.name} (${created.id})${hostname ? ` -> https://${hostname}` : ""}.`,
+	);
 }

@@ -2,10 +2,19 @@ import { styleText } from "node:util";
 import { Command } from "commander";
 import { CliError, type GlobalOptions, setGlobalOptions } from "#/cli";
 import { login, logout, whoami } from "#/commands/account";
+import {
+	createAppCommand,
+	getApp,
+	listApps,
+	pauseApp,
+	removeApp,
+	resumeApp,
+	scaleApp,
+} from "#/commands/apps";
 import { deploy } from "#/commands/deploy";
 import { addDomain, showDomains, verifyDomain } from "#/commands/domains";
 import { listVariables, setVariable } from "#/commands/env";
-import { link } from "#/commands/link";
+import { init, link, unlink } from "#/commands/link";
 import { logs } from "#/commands/logs";
 import { openApplication } from "#/commands/open";
 import { version } from "#/package.json";
@@ -31,7 +40,27 @@ program
 program
 	.command("link")
 	.description("Link this directory to an application.")
+	.option("--team <id>", "team id")
+	.option("--app <id>", "application id or name")
 	.action(link);
+program
+	.command("unlink")
+	.description("Remove the directory link.")
+	.action(unlink);
+program
+	.command("init")
+	.description("Create an application and link this directory.")
+	.option("--name <name>", "application name")
+	.option("--region <code>", "region id or code")
+	.option("--type <type>", "service or worker", "service")
+	.option("--image <ref>", "deploy from a container image")
+	.option("--size <size>", "instance size (nano..2xlarge)", "micro")
+	.option("--port <port>", "HTTP port")
+	.option("--dir <path>", "directory to archive")
+	.option("--command <cmd>", "start command")
+	.option("--build-command <cmd>", "build command")
+	.option("--dockerfile <path>", "Dockerfile path")
+	.action(init);
 program
 	.command("deploy")
 	.description("Deploy this directory and stream the build.")
@@ -57,6 +86,56 @@ program
 	.command("open")
 	.description("Open the application in the browser.")
 	.action(openApplication);
+
+const apps = program.command("apps").description("Manage applications.");
+apps
+	.command("ls")
+	.description("List applications in the team.")
+	.option("--search <query>", "filter by name")
+	.option("--status <status>", "filter by status")
+	.option("--limit <n>", "maximum results")
+	.action(listApps);
+apps
+	.command("status [id]")
+	.alias("get")
+	.description("Show application status and instances.")
+	.action(getApp);
+apps
+	.command("create")
+	.description("Create a new application.")
+	.option("--name <name>", "application name")
+	.option("--region <code>", "region id or code")
+	.option("--type <type>", "service or worker", "service")
+	.option("--image <ref>", "deploy from a container image")
+	.option("--size <size>", "instance size (nano..2xlarge)", "micro")
+	.option("--port <port>", "HTTP port")
+	.option("--dir <path>", "directory to archive")
+	.option("--command <cmd>", "start command")
+	.option("--build-command <cmd>", "build command")
+	.option("--dockerfile <path>", "Dockerfile path")
+	.action(createAppCommand);
+apps
+	.command("pause [id]")
+	.description("Pause an application.")
+	.action(pauseApp);
+apps
+	.command("resume [id]")
+	.description("Resume a paused application.")
+	.action(resumeApp);
+apps
+	.command("scale [id]")
+	.description("Scale an application's workload.")
+	.option("--min <n>", "minimum replicas")
+	.option("--max <n>", "maximum replicas")
+	.option("--size <size>", "instance size (nano..2xlarge)")
+	.option("--workload <id>", "workload id or name")
+	.action(
+		(
+			id: string | undefined,
+			options: { min?: string; max?: string; size?: string; workload?: string },
+		) => scaleApp(id, options),
+	);
+apps.command("rm [id]").description("Delete an application.").action(removeApp);
 
 const env = program.command("env").description("Manage environment variables.");
 env.command("ls").description("List variables.").action(listVariables);
