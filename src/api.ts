@@ -14,7 +14,7 @@ const ErrorBody = z
 	})
 	.partial();
 
-const apiUrl = process.env.FETAN_API_URL ?? "https://api.fetan.cloud";
+const apiUrl = "https://api.fetan.cloud";
 
 function failure(body: unknown, status: number) {
 	const parsed = ErrorBody.safeParse(body).data;
