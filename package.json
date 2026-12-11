@@ -1,6 +1,22 @@
 {
 	"name": "@fetan/cli",
 	"version": "0.1.0",
+	"description": "Deploy and operate Fetan applications, databases, storage, and edge services from your terminal.",
+	"keywords": [
+		"fetan",
+		"cli",
+		"cloud",
+		"paas",
+		"deploy",
+		"hosting",
+		"devops",
+		"containers",
+		"serverless",
+		"databases",
+		"object-storage",
+		"dns",
+		"ethiopia"
+	],
 	"license": "Apache-2.0",
 	"type": "module",
 	"bin": {
