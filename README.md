@@ -1,6 +1,6 @@
 # Fetan CLI
 
-The Fetan command line. Deploy and operate applications, databases, volumes, storage, and edge services from your terminal.
+The Fetan CLI lets you interact with Fetan Cloud from your terminal.
 
 ## Install
 
@@ -49,6 +49,7 @@ fetan upgrade                     # update the CLI to the latest version
 ```
 
 Global flags: `--json`, `-q/--quiet`, `--team <id>`, `--app <id>`, `-y/--yes`.
+
 Environment variables: `FETAN_TOKEN`, `FETAN_TEAM_ID`, `FETAN_APP_ID`, `FETAN_REGISTRY_KEY`.
 
 ## Development
