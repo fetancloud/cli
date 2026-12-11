@@ -1,99 +1,192 @@
 import { scheduler } from "node:timers/promises";
-import { type Application, linked, send } from "#/api";
-import { CliError, note } from "#/cli";
-import { drain } from "#/commands/logs";
-import { createArchive } from "#/zip";
+import {
+	type Api,
+	type Application,
+	type Deployment,
+	linked,
+	send,
+} from "#/api";
+import { CliError, isJson, note, printJson } from "#/cli";
+import { uploadSourceArchive } from "#/commands/apps";
+import { formatLogLine, type LogEntry } from "#/commands/logs";
+import { streamSse } from "#/sse";
 
-type Deployment = {
-	status:
-		| "queued"
-		| "building"
-		| "deploying"
-		| "live"
-		| "failed"
-		| "canceled"
-		| "superseded";
-	error: string | null;
-	build: { id: string } | null;
+export type DeployOptions = {
+	dir?: string;
+	detach?: boolean;
+	commit?: string;
+	branch?: string;
+	image?: string;
+	cache?: boolean;
 };
 
-export async function deploy() {
-	const { api, applicationId } = await linked();
-	const path = { id: applicationId };
-	const application = await send<Application>(
-		api.GET("/applications/{id}", { params: { path } }),
-	);
-	const source = application.application.source;
-	// an archive deploy replaces the source, which would disconnect the repository.
-	if (source.type === "git") {
-		throw new CliError(
-			`${application.name} deploys from ${source.repository}. Push to it instead.`,
-		);
-	}
-	const archive = await createArchive(process.cwd());
-	note(`Uploading ${(archive.byteLength / 1_048_576).toFixed(1)} MB`);
-	const upload = await send<{
-		url: string;
-		headers: Record<string, string>;
-		object: string;
-	}>(
-		api.POST("/uploads", {
-			body: {
-				regionId: application.region_id,
-				filename: "source.zip",
-				size: archive.byteLength,
+async function streamBuildLogs(options: {
+	token: string;
+	teamId: string;
+	applicationId: string;
+	buildId: string;
+	signal: AbortSignal;
+}) {
+	try {
+		for await (const entry of streamSse<LogEntry>(
+			`/applications/${options.applicationId}/logs/tail`,
+			{
+				token: options.token,
+				teamId: options.teamId,
+				query: { source: "build", buildId: options.buildId },
+				signal: options.signal,
 			},
-		}),
-	);
-	const uploaded = await fetch(upload.url, {
-		method: "PUT",
-		headers: upload.headers,
-		body: archive,
-	});
-	if (!uploaded.ok) {
-		throw new CliError(`The upload failed with status ${uploaded.status}.`);
+		)) {
+			if (!isJson()) console.log(formatLogLine(entry));
+		}
+	} catch (error) {
+		if (!options.signal.aborted && error instanceof CliError) {
+			note(error.message);
+		}
 	}
-	// deploy: true always starts a deployment.
-	const started = await send<{ deploymentId: string }>(
-		api.PATCH("/applications/{id}", {
-			params: { path },
-			body: {
-				source: {
-					type: "archive",
-					object: upload.object,
-					filename: "source.zip",
-					...(source.type === "archive"
-						? { root_dir: source.root_dir, build: source.build }
-						: { root_dir: "", build: { command: "" } }),
-				},
-				deploy: true,
-			},
-		}),
-	);
-	note(`Deploying ${application.name}`);
-	let cursor: string | undefined;
-	for (;;) {
+}
+
+async function watchDeploymentState(options: {
+	api: Api;
+	token: string;
+	teamId: string;
+	applicationId: string;
+	deploymentId: string;
+}) {
+	const logAbort = new AbortController();
+	let tailPromise: Promise<void> | null = null;
+	let watchedBuildId: string | null = null;
+
+	const checkStatus = async () => {
 		const deployment = await send<Deployment>(
-			api.GET("/deployments/{deploymentId}", {
-				params: { path: { deploymentId: started.deploymentId } },
+			options.api.GET("/deployments/{deploymentId}", {
+				params: { path: { deploymentId: options.deploymentId } },
 			}),
 		);
-		if (deployment.build) {
-			cursor = await drain(api, applicationId, cursor, {
-				source: "build",
+		if (deployment.build && watchedBuildId !== deployment.build.id) {
+			watchedBuildId = deployment.build.id;
+			tailPromise = streamBuildLogs({
+				token: options.token,
+				teamId: options.teamId,
+				applicationId: options.applicationId,
 				buildId: deployment.build.id,
+				signal: logAbort.signal,
 			});
 		}
-		if (deployment.status === "live") break;
-		if (["failed", "canceled", "superseded"].includes(deployment.status)) {
-			throw new CliError(
-				deployment.error ?? `Deployment ${deployment.status}.`,
-			);
+		return deployment;
+	};
+
+	const watchAbort = new AbortController();
+	const stream = streamSse<unknown>(
+		`/applications/${options.applicationId}/watch`,
+		{
+			token: options.token,
+			teamId: options.teamId,
+			signal: watchAbort.signal,
+		},
+	)[Symbol.asyncIterator]();
+
+	try {
+		for (;;) {
+			const deployment = await checkStatus();
+			if (deployment.status === "live") return deployment;
+			if (["failed", "canceled", "superseded"].includes(deployment.status)) {
+				throw new CliError(
+					deployment.error ?? `Deployment ${deployment.status}.`,
+				);
+			}
+			// Wait for either the next live watch tick or a 3s fallback check.
+			await Promise.race([
+				stream.next().catch(() => undefined),
+				scheduler.wait(3000),
+			]);
 		}
-		await scheduler.wait(2000);
+	} finally {
+		watchAbort.abort();
+		logAbort.abort();
+		await tailPromise;
 	}
+}
+
+export async function deploy(options: DeployOptions = {}) {
+	const { api, token, teamId, applicationId } = await linked();
+	const application = await send<Application>(
+		api.GET("/applications/{id}", { params: { path: { id: applicationId } } }),
+	);
+	const source = application.application.source;
+
+	const deploymentId = await (async () => {
+		if (source.type === "archive") {
+			const object = await uploadSourceArchive(
+				api,
+				application.region_id,
+				options.dir ?? process.cwd(),
+			);
+			const updated = await send<{ deploymentId: string }>(
+				api.PATCH("/applications/{id}", {
+					params: { path: { id: applicationId } },
+					body: {
+						source: {
+							type: "archive",
+							object,
+							filename: "source.zip",
+							root_dir: source.root_dir,
+							build: source.build,
+						},
+						deploy: true,
+					},
+				}),
+			);
+			return updated.deploymentId;
+		}
+		if (source.type === "git") {
+			const created = await send<{ id: string }>(
+				api.POST("/applications/{resourceId}/deployments", {
+					params: { path: { resourceId: applicationId } },
+					body: {
+						commitSha: options.commit,
+						commitBranch: options.branch,
+						useCache: options.cache ?? true,
+					},
+				}),
+			);
+			return created.id;
+		}
+		const created = await send<{ id: string }>(
+			api.POST("/applications/{resourceId}/deployments", {
+				params: { path: { resourceId: applicationId } },
+				body: { image: options.image },
+			}),
+		);
+		return created.id;
+	})();
+
+	if (options.detach) {
+		if (isJson()) {
+			printJson({ deploymentId, applicationId });
+			return;
+		}
+		console.log(deploymentId);
+		return;
+	}
+
+	note(`Deploying ${application.name} (${deploymentId})`);
+	const deployment = await watchDeploymentState({
+		api,
+		token,
+		teamId,
+		applicationId,
+		deploymentId,
+	});
 	const hostname =
 		application.primary_hostname ?? application.generated_hostname;
+	if (isJson()) {
+		printJson({
+			deployment,
+			url: hostname ? `https://${hostname}` : null,
+		});
+		return;
+	}
 	console.log(
 		hostname ? `https://${hostname}` : `${application.name} is live.`,
 	);

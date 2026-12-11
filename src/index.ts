@@ -12,6 +12,12 @@ import {
 	scaleApp,
 } from "#/commands/apps";
 import { deploy } from "#/commands/deploy";
+import {
+	cancelDeployment,
+	getDeployment,
+	listDeployments,
+	rollbackDeployment,
+} from "#/commands/deployments";
 import { addDomain, showDomains, verifyDomain } from "#/commands/domains";
 import { listVariables, setVariable } from "#/commands/env";
 import { init, link, unlink } from "#/commands/link";
@@ -63,7 +69,13 @@ program
 	.action(init);
 program
 	.command("deploy")
-	.description("Deploy this directory and stream the build.")
+	.description("Deploy the linked application.")
+	.option("--dir <path>", "directory to archive")
+	.option("-d, --detach", "return immediately after starting")
+	.option("--commit <sha>", "commit sha (git apps)")
+	.option("--branch <name>", "git branch (git apps)")
+	.option("--image <ref>", "container image override (image apps)")
+	.option("--no-cache", "disable build cache")
 	.action(deploy);
 program
 	.command("logs")
@@ -136,6 +148,29 @@ apps
 		) => scaleApp(id, options),
 	);
 apps.command("rm [id]").description("Delete an application.").action(removeApp);
+
+const deployments = program
+	.command("deployments")
+	.description("Manage deployments.");
+deployments
+	.command("ls")
+	.description("List deployments.")
+	.option("-n, --limit <n>", "number of deployments", "20")
+	.option("--status <status>", "filter by status")
+	.option("--branch <name>", "filter by branch")
+	.action(listDeployments);
+deployments
+	.command("get <id>")
+	.description("Show a deployment.")
+	.action(getDeployment);
+deployments
+	.command("rollback <id>")
+	.description("Roll back to a deployment.")
+	.action(rollbackDeployment);
+deployments
+	.command("cancel <id>")
+	.description("Cancel a deployment.")
+	.action(cancelDeployment);
 
 const env = program.command("env").description("Manage environment variables.");
 env.command("ls").description("List variables.").action(listVariables);
