@@ -1,6 +1,6 @@
 # Fetan CLI
 
-The Fetan command line. Deploy and operate your applications from a project directory.
+The Fetan command line. Deploy and operate applications, databases, volumes, storage, and edge services from your terminal.
 
 ## Install
 
@@ -11,21 +11,30 @@ npm install -g @fetan/cli
 ## Usage
 
 ```sh
-fetan login                             # sign in with a device code
-fetan logout                            # sign out and remove the stored token
-fetan whoami                            # show the signed-in account
-fetan link                              # link this directory to an application
-fetan deploy                            # zip, upload, and deploy (repo apps deploy on push)
-fetan logs [--since <30m|2h|ISO>] [-f]  # show runtime logs
-fetan env ls                            # list the linked application's variables
-fetan env set KEY=VALUE [--secret]      # set a variable
-fetan domains ls                        # list the application's domains
-fetan domains add <hostname>            # attach a custom domain
-fetan domains verify <hostname>         # verify a domain's DNS and certificate
-fetan open                              # open the application in the browser
+fetan login | logout | whoami     # sign in, sign out, or check session
+fetan init                        # create an application and link directory
+fetan link | unlink               # link or unlink the current directory
+fetan deploy [--detach]           # deploy archive, git, or image apps
+fetan deployments <cmd>           # ls, get, rollback, cancel
+fetan apps <cmd>                  # ls, status, create, pause, resume, scale, rm
+fetan logs [-f] [--source <s>]    # view or stream runtime, build, or cron logs
+fetan ssh [--workload <id>]       # open an interactive container shell
+fetan run -- <command...>         # run a command with app env vars
+fetan env <cmd>                   # ls, set, import, pull, rm, link, unlink
+fetan domains <cmd>               # ls, add, verify, primary, rm
+fetan volumes <cmd>               # ls, create, resize, rm, snapshots, restore
+fetan cron <cmd>                  # ls, create, enable, disable, rm, run, runs, logs
+fetan db <cmd>                    # ls, get, create, rm, credentials, connect, backups
+fetan registry <cmd>              # login, repos, tags
+fetan storage <cmd>               # buckets, keys, ls, cp, rm
+fetan ai <cmd>                    # models, keys, logs, log
+fetan pulse <cmd>                 # ls, get, create, rm, secret, rotate-key, send, debug
+fetan dns <cmd>                   # zones, records
+fetan open                        # open the application in the browser
 ```
 
-Use `FETAN_TOKEN` env var to authenticate without the login flow.
+Global flags: `--json`, `-q/--quiet`, `--team <id>`, `--app <id>`, `-y/--yes`.
+Environment variables: `FETAN_TOKEN`, `FETAN_TEAM_ID`, `FETAN_APP_ID`, `FETAN_REGISTRY_KEY`.
 
 ## Development
 
