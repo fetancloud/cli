@@ -19,7 +19,15 @@ import {
 	rollbackDeployment,
 } from "#/commands/deployments";
 import { addDomain, showDomains, verifyDomain } from "#/commands/domains";
-import { listVariables, setVariable } from "#/commands/env";
+import {
+	importVariables,
+	linkVariable,
+	listVariables,
+	pullVariables,
+	removeVariable,
+	setVariable,
+	unlinkVariable,
+} from "#/commands/env";
 import { init, link, unlink } from "#/commands/link";
 import { logs } from "#/commands/logs";
 import { openApplication } from "#/commands/open";
@@ -173,14 +181,42 @@ deployments
 	.action(cancelDeployment);
 
 const env = program.command("env").description("Manage environment variables.");
-env.command("ls").description("List variables.").action(listVariables);
 env
-	.command("set <KEY=VALUE>")
-	.description("Set a variable.")
+	.command("ls")
+	.description("List variables.")
+	.option("--team", "list team-level variables")
+	.option("--search <text>", "filter by key")
+	.action(listVariables);
+env
+	.command("set <KEY=VALUE...>")
+	.description("Set one or more variables (use KEY=- to read from stdin).")
 	.option("--secret", "hide the value once set")
-	.action((assignment: string, options: { secret?: boolean }) =>
-		setVariable(assignment, options.secret),
-	);
+	.option("--team", "set as a team-level variable")
+	.action(setVariable);
+env
+	.command("import <file>")
+	.description("Import variables from a .env file.")
+	.option("--secret", "mark imported variables as secrets")
+	.option("--team", "import as team-level variables")
+	.action(importVariables);
+env
+	.command("pull [file]")
+	.description("Write application variables to a .env file.")
+	.option("--stdout", "print to stdout instead of writing a file")
+	.action(pullVariables);
+env
+	.command("rm <key>")
+	.description("Delete a variable.")
+	.option("--team", "delete a team-level variable")
+	.action(removeVariable);
+env
+	.command("link <key>")
+	.description("Link a team variable to the application.")
+	.action(linkVariable);
+env
+	.command("unlink <key>")
+	.description("Unlink a team variable from the application.")
+	.action(unlinkVariable);
 
 const domains = program.command("domains").description("Manage domains.");
 domains.command("ls").description("List domains.").action(showDomains);
