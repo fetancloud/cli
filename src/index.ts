@@ -21,6 +21,18 @@ import {
 	removeCron,
 	runCron,
 } from "#/commands/cron";
+import {
+	connectDatabase,
+	createDatabase,
+	createDatabaseBackup,
+	databaseCredentials,
+	getDatabase,
+	listDatabaseBackups,
+	listDatabases,
+	removeDatabase,
+	removeDatabaseBackup,
+	restoreDatabaseBackup,
+} from "#/commands/db";
 import { deploy } from "#/commands/deploy";
 import {
 	cancelDeployment,
@@ -268,6 +280,58 @@ domains
 	.command("rm <hostname>")
 	.description("Remove a custom domain.")
 	.action(removeDomain);
+
+const db = program.command("db").description("Manage databases.");
+db.command("ls")
+	.description("List databases in the team.")
+	.option("--search <query>", "filter by name")
+	.option("--engine <engine>", "filter by engine")
+	.option("--status <status>", "filter by status")
+	.action(listDatabases);
+db.command("get <id>")
+	.description("Show database details.")
+	.action(getDatabase);
+db.command("create")
+	.description("Create a managed database.")
+	.option("--name <name>", "database name")
+	.option("--engine <engine>", "postgres, mysql, valkey, or libsql")
+	.option("--version <version>", "engine version")
+	.option("--region <code>", "region id or code")
+	.option("--size <size>", "instance size (nano..2xlarge)", "micro")
+	.option("--storage-mb <mb>", "disk size in MB", "1024")
+	.action(createDatabase);
+db.command("rm <id>").description("Delete a database.").action(removeDatabase);
+db.command("credentials <id>")
+	.description("Show or rotate database connection credentials.")
+	.option("--rotate", "rotate the database password")
+	.action(databaseCredentials);
+db.command("connect <id>")
+	.description("Run queries, commands, or an interactive shell.")
+	.option("--sql <query>", "execute a SQL query")
+	.option("--cmd <args...>", "execute a Valkey command")
+	.option("--write", "allow write operations")
+	.option("-n, --limit <n>", "maximum SQL rows to return", "100")
+	.action(connectDatabase);
+
+const dbBackups = db.command("backups").description("Manage database backups.");
+dbBackups
+	.command("ls <databaseId>")
+	.description("List backups for a database.")
+	.action(listDatabaseBackups);
+dbBackups
+	.command("create <databaseId>")
+	.description("Create a database backup.")
+	.action(createDatabaseBackup);
+dbBackups
+	.command("rm <backupId>")
+	.description("Delete a database backup.")
+	.action(removeDatabaseBackup);
+dbBackups
+	.command("restore <backupId>")
+	.description("Restore a backup into a new database.")
+	.requiredOption("--name <name>", "new database name")
+	.option("--target-time <iso>", "point-in-time recovery timestamp")
+	.action(restoreDatabaseBackup);
 
 const cron = program.command("cron").description("Manage cron jobs.");
 cron.command("ls").description("List cron jobs.").action(listCron);
