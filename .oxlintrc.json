@@ -1,0 +1,53 @@
+{
+	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	"plugins": ["eslint", "typescript", "unicorn", "oxc"],
+	"categories": {
+		"correctness": "error"
+	},
+	"ignorePatterns": ["dist", "src/openapi.d.ts"],
+	"rules": {
+		"eslint/default-param-last": "error",
+		"eslint/eqeqeq": [
+			"error",
+			"always",
+			{
+				"null": "ignore"
+			}
+		],
+		"eslint/no-else-return": [
+			"error",
+			{
+				"allowElseIf": false
+			}
+		],
+		"eslint/no-lone-blocks": "error",
+		"eslint/no-param-reassign": "error",
+		"eslint/no-unneeded-ternary": "error",
+		"eslint/no-useless-constructor": "error",
+		"eslint/no-var": "error",
+		"eslint/one-var": ["error", "never"],
+		"eslint/prefer-arrow-callback": "error",
+		"eslint/prefer-const": "error",
+		"typescript/no-explicit-any": "error",
+		"typescript/no-extraneous-class": "error",
+		"typescript/no-inferrable-types": "error",
+		"typescript/no-namespace": "error",
+		"typescript/prefer-as-const": "error",
+		"typescript/prefer-enum-initializers": "error",
+		"typescript/prefer-literal-enum-member": "error",
+		"unicorn/no-instanceof-array": "error",
+		"unicorn/no-useless-switch-case": "error",
+		"unicorn/prefer-array-flat-map": "error",
+		"unicorn/prefer-number-properties": "error",
+		"eslint/no-unused-vars": [
+			"error",
+			{
+				"ignoreRestSiblings": true,
+				"argsIgnorePattern": "^_",
+				"varsIgnorePattern": "^_",
+				"caughtErrorsIgnorePattern": "^_",
+				"destructuredArrayIgnorePattern": "^_"
+			}
+		]
+	}
+}

@@ -1,0 +1,52 @@
+{
+	"name": "@fetan/cli",
+	"version": "0.1.0",
+	"license": "Apache-2.0",
+	"type": "module",
+	"bin": {
+		"fetan": "./dist/index.mjs"
+	},
+	"files": [
+		"dist"
+	],
+	"publishConfig": {
+		"access": "public"
+	},
+	"engines": {
+		"node": ">=22.13"
+	},
+	"scripts": {
+		"dev": "tsx src/index.ts",
+		"build": "tsdown",
+		"check-types": "tsc --noEmit",
+		"lint": "oxlint && oxfmt --check",
+		"format": "oxfmt",
+		"test": "tsx --test \"src/**/*.test.ts\"",
+		"generate": "openapi-typescript https://api.fetan.cloud/v1/openapi.json -o src/openapi.d.ts && oxfmt src/openapi.d.ts"
+	},
+	"dependencies": {
+		"@clack/prompts": "^1.9.0",
+		"commander": "^15.1.0",
+		"fflate": "^0.8.4",
+		"ignore": "^7.0.17",
+		"neverthrow": "^8.2.0",
+		"open": "^11.0.4",
+		"openapi-fetch": "^0.17.0",
+		"zod": "^4.6.5"
+	},
+	"devDependencies": {
+		"@types/node": "^22.13.0",
+		"openapi-typescript": "^7.13.0",
+		"oxfmt": "^0.80.0",
+		"oxlint": "^1.95.0",
+		"tsdown": "^0.22.14",
+		"tsx": "^4.23.12",
+		"typescript": "^5.9.3"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/fetancloud/cli.git"
+	},
+	"homepage": "https://fetan.cloud",
+	"packageManager": "pnpm@12.15.0"
+}
