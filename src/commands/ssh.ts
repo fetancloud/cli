@@ -1,5 +1,5 @@
-import { type Application, linked, send } from "#/api";
-import { CliError, note } from "#/cli";
+import { type Application, resolveApp, send } from "#/api";
+import { CliError, note, pick } from "#/cli";
 import { streamSse } from "#/sse";
 
 type TerminalEvent = {
@@ -8,8 +8,25 @@ type TerminalEvent = {
 	output?: string;
 };
 
-export async function ssh(options: { workload?: string } = {}) {
-	const { api, token, teamId, applicationId } = await linked();
+export async function ssh(
+	args: string[] = [],
+	options: { workload?: string } = {},
+) {
+	// If the user invoked `fetan ssh -- <cmd...>` or `fetan ssh <app> -- <cmd...>`,
+	// Commander strips `--` from args; detect explicit `--` in process.argv so `fetan ssh -- env`
+	// does not mistake `env` for an app name.
+	const dashIndex = process.argv.indexOf("--");
+	const commandFromDash =
+		dashIndex !== -1 ? process.argv.slice(dashIndex + 1) : [];
+	const beforeDash =
+		dashIndex !== -1
+			? args.slice(0, Math.max(0, args.length - commandFromDash.length))
+			: args;
+	const appArg = beforeDash[0];
+	const command =
+		commandFromDash.length > 0 ? commandFromDash : beforeDash.slice(1);
+
+	const { api, token, teamId, applicationId } = await resolveApp(appArg);
 	const application = await send<Application>(
 		api.GET("/applications/{id}", {
 			params: { path: { id: applicationId } },
@@ -20,7 +37,17 @@ export async function ssh(options: { workload?: string } = {}) {
 				(entry) =>
 					entry.id === options.workload || entry.name === options.workload,
 			)
-		: application.workloads[0];
+		: application.workloads.length > 1 &&
+			  process.stdin.isTTY &&
+			  command.length === 0
+			? await pick({
+					message: "Choose a workload",
+					empty: "No workloads found on this application.",
+					nonInteractiveHint: "Multiple workloads found. Pass --workload <id>.",
+					items: application.workloads,
+					label: (entry) => `${entry.name} (${entry.id})`,
+				})
+			: application.workloads[0];
 	if (!workload) {
 		throw new CliError(
 			options.workload
@@ -97,6 +124,7 @@ export async function ssh(options: { workload?: string } = {}) {
 	process.on("SIGINT", onSignal);
 	process.on("SIGTERM", onSignal);
 
+	const interactive = command.length === 0;
 	try {
 		for await (const event of streamSse<TerminalEvent>(
 			`/applications/${applicationId}/terminal`,
@@ -107,11 +135,12 @@ export async function ssh(options: { workload?: string } = {}) {
 					workloadId,
 					cols: process.stdout.columns || 80,
 					rows: process.stdout.rows || 24,
+					...(command.length > 0 ? { command } : {}),
 				},
 				signal: abort.signal,
 			},
 		)) {
-			if (event.ready && event.sessionId && !session.attached) {
+			if (event.ready && event.sessionId && !session.attached && interactive) {
 				session.id = event.sessionId;
 				session.attached = true;
 				if (process.stdin.isTTY) {

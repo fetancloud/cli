@@ -211,10 +211,13 @@ program
 	.option("--force", "reinstall even if already up to date")
 	.action(upgrade);
 program
-	.command("ssh")
+	.command("ssh [args...]")
 	.alias("exec")
-	.description("Open an interactive shell in a running workload.")
+	.description(
+		"Open an interactive shell or run a command (`-- <cmd...>`) in a running workload.",
+	)
 	.option("--workload <id>", "workload id or name")
+	.passThroughOptions()
 	.action(ssh);
 program
 	.command("run <command...>")
