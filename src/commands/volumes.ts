@@ -99,7 +99,9 @@ export async function createVolume(options: {
 		printJson(created);
 		return;
 	}
-	console.log(`Created volume ${created.name} (${created.id}).`);
+	console.log(
+		`Created volume ${created.name} (${created.id}) attached to ${applicationId} at ${options.mount}.`,
+	);
 }
 
 export async function resizeVolume(
