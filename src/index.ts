@@ -1,5 +1,6 @@
 import { styleText } from "node:util";
 import { Command } from "commander";
+import { hoistGlobalFlags } from "#/argv";
 import { CliError, type GlobalOptions, setGlobalOptions } from "#/cli";
 import { login, logout, whoami } from "#/commands/account";
 import {
@@ -127,6 +128,7 @@ const program = new Command("fetan")
 	.description("Deploy and manage Fetan applications.")
 	.version(version)
 	.enablePositionalOptions()
+	.configureHelp({ showGlobalOptions: true })
 	.option("--json", "output JSON")
 	.option("-q, --quiet", "suppress progress output")
 	.option("--team <id>", "override the team id")
@@ -722,8 +724,10 @@ dnsRecords
 	.description("Export DNS records as a BIND zone file.")
 	.action(exportDnsRecords);
 
-await program.parseAsync().catch((error: unknown) => {
-	if (!(error instanceof CliError)) throw error;
-	console.error(styleText("red", error.message, { stream: process.stderr }));
-	process.exitCode = 1;
-});
+await program
+	.parseAsync(hoistGlobalFlags(process.argv))
+	.catch((error: unknown) => {
+		if (!(error instanceof CliError)) throw error;
+		console.error(styleText("red", error.message, { stream: process.stderr }));
+		process.exitCode = 1;
+	});
