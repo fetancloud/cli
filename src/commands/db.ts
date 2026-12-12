@@ -398,6 +398,87 @@ export async function resizeDatabase(
 	console.log(`Updated ${updated.name ?? target.name} (${updated.id}).`);
 }
 
+type DatabaseMetricsResponse = {
+	cpu: [string, number][];
+	memory: [string, number][];
+	disk_used: [string, number][];
+	disk_capacity: [string, number][];
+};
+
+const METRIC_RANGES: Record<string, { seconds: number; step: number }> = {
+	"1h": { seconds: 3600, step: 60 },
+	"24h": { seconds: 86_400, step: 720 },
+	"7d": { seconds: 7 * 86_400, step: 5040 },
+	"30d": { seconds: 30 * 86_400, step: 21_600 },
+};
+
+export async function databaseMetrics(
+	idOrName: string,
+	options: { range?: string } = {},
+) {
+	const rangeKey = options.range ?? "24h";
+	const spec = METRIC_RANGES[rangeKey];
+	if (!spec) {
+		throw new CliError("--range must be one of: 1h, 24h, 7d, 30d.");
+	}
+	const { api } = await teamContext();
+	const target = await resolveDatabase(api, idOrName);
+	const until = new Date();
+	const since = new Date(until.getTime() - spec.seconds * 1000);
+	const metrics = await send<DatabaseMetricsResponse>(
+		(api.GET as unknown as (path: string, init: unknown) => Promise<unknown>)(
+			"/databases/{databaseId}/metrics",
+			{
+				params: {
+					path: { databaseId: target.id },
+					query: {
+						since: since.toISOString(),
+						until: until.toISOString(),
+						step: spec.step,
+					},
+				},
+			},
+		) as never,
+	);
+	if (isJson()) {
+		printJson(metrics);
+		return;
+	}
+	const latest = (points: [string, number][]) => points.at(-1)?.[1];
+	const peak = (points: [string, number][]) =>
+		points.length > 0
+			? points.reduce((max, [, value]) => Math.max(max, value), 0)
+			: undefined;
+	const cpuNow = latest(metrics.cpu);
+	const cpuMax = peak(metrics.cpu);
+	const memNow = latest(metrics.memory);
+	const memMax = peak(metrics.memory);
+	const diskUsed = latest(metrics.disk_used);
+	const diskCap = latest(metrics.disk_capacity);
+	printTable(
+		["METRIC", "LATEST", "PEAK"],
+		[
+			[
+				"CPU",
+				cpuNow !== undefined ? `${cpuNow.toFixed(1)}%` : "-",
+				cpuMax !== undefined ? `${cpuMax.toFixed(1)}%` : "-",
+			],
+			[
+				"Memory",
+				memNow !== undefined ? `${memNow.toFixed(1)}%` : "-",
+				memMax !== undefined ? `${memMax.toFixed(1)}%` : "-",
+			],
+			[
+				"Disk",
+				diskUsed !== undefined && diskCap !== undefined
+					? `${formatBytes(diskUsed)} / ${formatBytes(diskCap)}`
+					: "-",
+				"-",
+			],
+		],
+	);
+}
+
 export async function createDatabase(options: {
 	name?: string;
 	engine?: string;
