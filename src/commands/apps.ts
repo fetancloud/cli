@@ -12,6 +12,7 @@ import {
 import {
 	CliError,
 	confirmAction,
+	formatBytes,
 	isJson,
 	note,
 	pick,
@@ -51,6 +52,7 @@ export type CreateAppOptions = {
 	command?: string;
 	buildCommand?: string;
 	dockerfile?: string;
+	deploy?: boolean;
 };
 
 async function promptText(message: string, defaultValue?: string) {
@@ -95,7 +97,7 @@ export async function uploadSourceArchive(
 	dir: string,
 ) {
 	const archive = await createArchive(dir);
-	note(`Uploading ${(archive.byteLength / 1_048_576).toFixed(1)} MB`);
+	note(`Uploading ${formatBytes(archive.byteLength)}`);
 	const upload = await send<{
 		url: string;
 		headers: Record<string, string>;
@@ -193,6 +195,7 @@ export async function createApp(options: CreateAppOptions) {
 				type,
 				source,
 				...(type === "worker" ? { trigger: { type: "always" as const } } : {}),
+				...(options.deploy === false ? { deploy: false } : {}),
 				workload: {
 					size,
 					spec: {
@@ -308,7 +311,16 @@ export async function getApp(id?: string) {
 				primary?.size ??
 					(primary ? `${primary.vcpu}vCPU/${primary.memory_mb}MB` : "-"),
 			],
-			["deployment", application.deployment?.id ?? "-"],
+			["live deployment", application.live_deployment_id ?? "-"],
+			...(application.deployment &&
+			application.deployment.id !== application.live_deployment_id
+				? [
+						[
+							"latest deployment",
+							`${application.deployment.id} (${application.deployment.status})`,
+						],
+					]
+				: []),
 		],
 	);
 	if (instances.length > 0) {

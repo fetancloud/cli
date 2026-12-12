@@ -142,6 +142,56 @@ export async function linked(explicitAppId?: string) {
 	};
 }
 
+// resolves an application from an explicit id/name, --app, FETAN_APP_ID, linked project, or picker.
+export async function resolveApp(explicitApp?: string) {
+	const options = getGlobalOptions();
+	const target = explicitApp ?? options.app ?? process.env.FETAN_APP_ID;
+	if (!target) {
+		const project = await readOptionalProject();
+		if (project) {
+			const token = await requireToken();
+			const teamId =
+				options.team ?? process.env.FETAN_TEAM_ID ?? project.teamId;
+			return {
+				api: createApi(token, teamId),
+				token,
+				teamId,
+				applicationId: project.applicationId,
+			};
+		}
+	}
+	const { api, token, teamId } = await teamContext();
+	if (target) {
+		if (target.startsWith("app_")) {
+			return { api, token, teamId, applicationId: target };
+		}
+		const apps = await listAllPages<{ id: string; name: string }>((cursor) =>
+			send<Page<{ id: string; name: string }>>(
+				api.GET("/applications", { params: { query: { cursor, limit: 100 } } }),
+			),
+		);
+		const match = apps.find(
+			(entry) => entry.id === target || entry.name === target,
+		);
+		if (!match) throw new CliError(`Application ${target} was not found.`);
+		return { api, token, teamId, applicationId: match.id };
+	}
+	const apps = await listAllPages<{ id: string; name: string }>((cursor) =>
+		send<Page<{ id: string; name: string }>>(
+			api.GET("/applications", { params: { query: { cursor, limit: 100 } } }),
+		),
+	);
+	const picked = await pick({
+		message: "Choose an application",
+		empty: "No applications in this team yet.",
+		nonInteractiveHint:
+			"No linked project. Pass an app name/id, --app <id>, or run `fetan link`.",
+		items: apps,
+		label: (entry) => `${entry.name} (${entry.id})`,
+	});
+	return { api, token, teamId, applicationId: picked.id };
+}
+
 export async function listAllPages<T>(
 	fetchPage: (cursor?: string) => Promise<Page<T>>,
 	cursor?: string,

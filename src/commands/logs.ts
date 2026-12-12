@@ -1,5 +1,11 @@
-import { type Api, linked, send } from "#/api";
-import { CliError, isJson, printJson } from "#/cli";
+import {
+	type Api,
+	type Application,
+	type Deployment,
+	resolveApp,
+	send,
+} from "#/api";
+import { CliError, isJson, note, printJson } from "#/cli";
 import { streamSse } from "#/sse";
 
 export type LogEntry = {
@@ -17,6 +23,7 @@ type LogPage = {
 
 export type LogOptions = {
 	source?: "runtime" | "build" | "cron";
+	build?: boolean;
 	buildId?: string;
 	deploymentId?: string;
 	jobRunId?: string;
@@ -71,14 +78,48 @@ export async function drain(
 		: (page.entries.at(-1)?.timestamp ?? cursor);
 }
 
-export async function logs(options: LogOptions) {
+export async function logs(
+	appOrOptions?: string | LogOptions,
+	maybeOptions?: LogOptions,
+) {
+	const appArg = typeof appOrOptions === "string" ? appOrOptions : undefined;
+	const options =
+		typeof appOrOptions === "string"
+			? (maybeOptions ?? {})
+			: (appOrOptions ?? {});
 	const limit = options.limit ? Number(options.limit) : 200;
 	if (!Number.isInteger(limit) || limit < 1 || limit > 1000) {
 		throw new CliError("--limit must be an integer between 1 and 1000.");
 	}
 	const since = options.since && parseTime(options.since, "--since");
 	const until = options.until && parseTime(options.until, "--until");
-	const { api, token, teamId, applicationId } = await linked();
+	const { api, token, teamId, applicationId } = await resolveApp(appArg);
+	let buildId = options.buildId;
+	let source =
+		options.source ?? (buildId || options.build ? "build" : undefined);
+	if (options.build && !buildId) {
+		const app = await send<Application>(
+			api.GET("/applications/{id}", {
+				params: { path: { id: applicationId } },
+			}),
+		);
+		const latestDeploymentId = app.deployment?.id ?? app.live_deployment_id;
+		if (!latestDeploymentId) {
+			throw new CliError("This application has no deployments yet.");
+		}
+		const deployment = await send<Deployment>(
+			api.GET("/deployments/{deploymentId}", {
+				params: { path: { deploymentId: latestDeploymentId } },
+			}),
+		);
+		if (!deployment.build?.id) {
+			throw new CliError(
+				`Deployment ${latestDeploymentId} has no build logs (image deploy).`,
+			);
+		}
+		buildId = deployment.build.id;
+		source = "build";
+	}
 	const recent = await send<LogPage>(
 		api.GET("/applications/{id}/logs", {
 			params: {
@@ -86,8 +127,8 @@ export async function logs(options: LogOptions) {
 				query: {
 					order: "backward",
 					limit,
-					source: options.source,
-					buildId: options.buildId,
+					source,
+					buildId,
 					deploymentId: options.deploymentId,
 					jobRunId: options.jobRunId,
 					instance: options.instance,
@@ -103,6 +144,14 @@ export async function logs(options: LogOptions) {
 	const entries = recent.entries.reverse();
 	if (isJson() && !options.follow) {
 		printJson(entries);
+		return;
+	}
+	if (entries.length === 0 && !options.follow) {
+		note(
+			source === "build"
+				? "No build logs found."
+				: "No logs found. For build output, run `fetan logs --build`.",
+		);
 		return;
 	}
 	entries.forEach((entry) =>
@@ -121,8 +170,8 @@ export async function logs(options: LogOptions) {
 			token,
 			teamId,
 			query: {
-				source: options.source,
-				buildId: options.buildId,
+				source,
+				buildId,
 				deploymentId: options.deploymentId,
 				jobRunId: options.jobRunId,
 				instance: options.instance,

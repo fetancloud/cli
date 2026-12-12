@@ -59,14 +59,19 @@ export async function* streamSse<T>(
 	options: {
 		token: string;
 		teamId?: string;
-		query?: Record<string, string | number | boolean | undefined>;
+		query?: Record<string, string | string[] | number | boolean | undefined>;
 		signal?: AbortSignal;
 	},
 ): AsyncGenerator<T> {
 	const url = new URL(`${apiUrl}/v1${path}`);
 	if (options.query) {
 		Object.entries(options.query).forEach(([key, value]) => {
-			if (value !== undefined) url.searchParams.set(key, String(value));
+			if (value === undefined) return;
+			if (Array.isArray(value)) {
+				value.forEach((item) => url.searchParams.append(key, item));
+				return;
+			}
+			url.searchParams.set(key, String(value));
 		});
 	}
 	const response = await fetch(url, {

@@ -14,6 +14,7 @@ import { streamSse } from "#/sse";
 export type DeployOptions = {
 	dir?: string;
 	detach?: boolean;
+	wait?: boolean;
 	commit?: string;
 	branch?: string;
 	image?: string;
@@ -76,16 +77,6 @@ async function watchDeploymentState(options: {
 		return deployment;
 	};
 
-	const watchAbort = new AbortController();
-	const stream = streamSse<unknown>(
-		`/applications/${options.applicationId}/watch`,
-		{
-			token: options.token,
-			teamId: options.teamId,
-			signal: watchAbort.signal,
-		},
-	)[Symbol.asyncIterator]();
-
 	try {
 		for (;;) {
 			const deployment = await checkStatus();
@@ -95,16 +86,32 @@ async function watchDeploymentState(options: {
 					deployment.error ?? `Deployment ${deployment.status}.`,
 				);
 			}
-			// Wait for either the next live watch tick or a 3s fallback check.
-			await Promise.race([
-				stream.next().catch(() => undefined),
-				scheduler.wait(3000),
-			]);
+			await scheduler.wait(2500);
 		}
 	} finally {
-		watchAbort.abort();
 		logAbort.abort();
 		await tailPromise;
+	}
+}
+
+async function waitForReadyInstance(api: Api, applicationId: string) {
+	note("Waiting for instance to be ready...");
+	const deadline = Date.now() + 120_000;
+	for (;;) {
+		const instances = await send<{ status: string }[]>(
+			api.GET("/applications/{id}/instances", {
+				params: { path: { id: applicationId } },
+			}),
+		);
+		if (instances.some((instance) => instance.status === "running")) {
+			return;
+		}
+		if (Date.now() >= deadline) {
+			throw new CliError(
+				"Timed out waiting for a running instance. Check `fetan logs` and `fetan apps status`.",
+			);
+		}
+		await scheduler.wait(2000);
 	}
 }
 
@@ -178,6 +185,9 @@ export async function deploy(options: DeployOptions = {}) {
 		applicationId,
 		deploymentId,
 	});
+	if (options.wait) {
+		await waitForReadyInstance(api, applicationId);
+	}
 	const hostname =
 		application.primary_hostname ?? application.generated_hostname;
 	if (isJson()) {

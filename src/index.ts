@@ -1,5 +1,6 @@
 import { styleText } from "node:util";
 import { Command } from "commander";
+import { hoistGlobalFlags } from "#/argv";
 import { CliError, type GlobalOptions, setGlobalOptions } from "#/cli";
 import { login, logout, whoami } from "#/commands/account";
 import {
@@ -35,11 +36,13 @@ import {
 	createDatabase,
 	createDatabaseBackup,
 	databaseCredentials,
+	databaseMetrics,
 	getDatabase,
 	listDatabaseBackups,
 	listDatabases,
 	removeDatabase,
 	removeDatabaseBackup,
+	resizeDatabase,
 	restoreDatabaseBackup,
 } from "#/commands/db";
 import { deploy } from "#/commands/deploy";
@@ -127,6 +130,7 @@ const program = new Command("fetan")
 	.description("Deploy and manage Fetan applications.")
 	.version(version)
 	.enablePositionalOptions()
+	.configureHelp({ showGlobalOptions: true })
 	.option("--json", "output JSON")
 	.option("-q, --quiet", "suppress progress output")
 	.option("--team <id>", "override the team id")
@@ -168,21 +172,24 @@ program
 	.option("--command <cmd>", "start command")
 	.option("--build-command <cmd>", "build command")
 	.option("--dockerfile <path>", "Dockerfile path")
+	.option("--no-deploy", "create the application without starting a deployment")
 	.action(init);
 program
 	.command("deploy")
 	.description("Deploy the linked application.")
 	.option("--dir <path>", "directory to archive")
 	.option("-d, --detach", "return immediately after starting")
+	.option("-w, --wait", "wait until an instance is running")
 	.option("--commit <sha>", "commit sha (git apps)")
 	.option("--branch <name>", "git branch (git apps)")
 	.option("--image <ref>", "container image override (image apps)")
 	.option("--no-cache", "disable build cache")
 	.action(deploy);
 program
-	.command("logs")
+	.command("logs [app]")
 	.description("Show the application's logs.")
 	.option("--source <source>", "runtime, build, or cron")
+	.option("--build", "show build logs for the latest deployment")
 	.option("--build-id <id>", "filter by build id")
 	.option("--deployment-id <id>", "filter by deployment id")
 	.option("--job-run-id <id>", "filter by cron run id")
@@ -195,6 +202,7 @@ program
 	.option("--search <text>", "search log lines")
 	.option("--timestamps", "print timestamps")
 	.option("-f, --follow", "keep streaming new logs")
+	.option("--no-follow", "print recent logs and exit")
 	.action(logs);
 program
 	.command("open")
@@ -207,10 +215,13 @@ program
 	.option("--force", "reinstall even if already up to date")
 	.action(upgrade);
 program
-	.command("ssh")
+	.command("ssh [args...]")
 	.alias("exec")
-	.description("Open an interactive shell in a running workload.")
+	.description(
+		"Open an interactive shell or run a command (`-- <cmd...>`) in a running workload.",
+	)
 	.option("--workload <id>", "workload id or name")
+	.passThroughOptions()
 	.action(ssh);
 program
 	.command("run <command...>")
@@ -244,6 +255,7 @@ apps
 	.option("--command <cmd>", "start command")
 	.option("--build-command <cmd>", "build command")
 	.option("--dockerfile <path>", "Dockerfile path")
+	.option("--no-deploy", "create the application without starting a deployment")
 	.action(createAppCommand);
 apps
 	.command("pause [id]")
@@ -369,6 +381,31 @@ db.command("create")
 	.option("--size <size>", "instance size (nano..2xlarge)", "micro")
 	.option("--storage-mb <mb>", "disk size in MB", "1024")
 	.action(createDatabase);
+db.command("resize <id>")
+	.alias("update")
+	.description("Resize or update a managed database.")
+	.option("--name <name>", "rename database")
+	.option("--size <size>", "instance size (nano..2xlarge)")
+	.option("--storage-mb <mb>", "disk size in MB (grow-only)")
+	.option("--public", "enable public access")
+	.option("--private", "disable public access")
+	.option("--pitr", "enable point-in-time recovery")
+	.option("--no-pitr", "disable point-in-time recovery")
+	.option("--deletion-protection", "enable deletion protection")
+	.option("--no-deletion-protection", "disable deletion protection")
+	.option("--pooling", "enable Postgres connection pooling")
+	.option("--no-pooling", "disable Postgres connection pooling")
+	.option("--persistence <mode>", "Valkey persistence (none, rdb, aof)")
+	.option("--maxmemory-policy <policy>", "Valkey maxmemory policy")
+	.option("--innodb-buffer-pool-size-mb <mb>", "MySQL InnoDB buffer pool in MB")
+	.option("--max-connections <n>", "MySQL max_connections")
+	.option("--performance-schema", "enable MySQL performance_schema")
+	.option("--no-performance-schema", "disable MySQL performance_schema")
+	.action(resizeDatabase);
+db.command("metrics <id>")
+	.description("Show CPU, memory, and disk usage for a database.")
+	.option("--range <range>", "1h, 24h, 7d, or 30d", "24h")
+	.action(databaseMetrics);
 db.command("rm <id>").description("Delete a database.").action(removeDatabase);
 db.command("credentials <id>")
 	.description("Show or rotate database connection credentials.")
@@ -722,8 +759,10 @@ dnsRecords
 	.description("Export DNS records as a BIND zone file.")
 	.action(exportDnsRecords);
 
-await program.parseAsync().catch((error: unknown) => {
-	if (!(error instanceof CliError)) throw error;
-	console.error(styleText("red", error.message, { stream: process.stderr }));
-	process.exitCode = 1;
-});
+await program
+	.parseAsync(hoistGlobalFlags(process.argv))
+	.catch((error: unknown) => {
+		if (!(error instanceof CliError)) throw error;
+		console.error(styleText("red", error.message, { stream: process.stderr }));
+		process.exitCode = 1;
+	});

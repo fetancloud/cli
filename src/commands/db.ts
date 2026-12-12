@@ -72,7 +72,21 @@ type DatabaseDetail = {
 		backup_hour: number | null;
 		backup_retention_days: number | null;
 		pitr: boolean;
+		deletion_protection?: boolean;
+		settings?: Record<string, unknown>;
 	};
+	environments?: {
+		workloads?: {
+			size: string | null;
+			vcpu: number;
+			memory_mb: number;
+		}[];
+	}[];
+	volumes?: {
+		size_mb: number;
+		max_size_mb?: number | null;
+		status?: string;
+	}[];
 };
 
 type DatabaseCredentials = {
@@ -256,6 +270,9 @@ export async function getDatabase(idOrName: string) {
 		printJson(db);
 		return;
 	}
+	const workload = db.environments?.[0]?.workloads?.[0];
+	const volume = db.volumes?.[0];
+	const settingsEntries = Object.entries(db.managedDatabase.settings ?? {});
 	printTable(
 		["FIELD", "VALUE"],
 		[
@@ -265,11 +282,22 @@ export async function getDatabase(idOrName: string) {
 			["engine", db.managedDatabase.engine],
 			["version", db.managedDatabase.version],
 			["region", `${db.region.name} (${db.region.code})`],
+			[
+				"size",
+				workload
+					? `${workload.size ?? "custom"} (${workload.vcpu} vCPU, ${workload.memory_mb} MB)`
+					: "-",
+			],
+			["storage", volume ? `${volume.size_mb} MB` : "-"],
 			["host", db.host ?? "-"],
 			["port", db.port !== null ? String(db.port) : "-"],
 			["database", db.managedDatabase.database_name ?? "-"],
 			["username", db.managedDatabase.username ?? "-"],
 			["public", db.managedDatabase.public ? "yes" : "no"],
+			[
+				"deletion protection",
+				db.managedDatabase.deletion_protection ? "enabled" : "disabled",
+			],
 			[
 				"backups",
 				db.managedDatabase.backup_retention_days
@@ -277,7 +305,176 @@ export async function getDatabase(idOrName: string) {
 					: "disabled",
 			],
 			["pitr", db.managedDatabase.pitr ? "enabled" : "disabled"],
+			...(settingsEntries.length > 0
+				? [
+						[
+							"settings",
+							settingsEntries.map(([k, v]) => `${k}=${String(v)}`).join(", "),
+						],
+					]
+				: []),
 			...(db.failureReason ? [["failure", db.failureReason]] : []),
+		],
+	);
+}
+
+export async function resizeDatabase(
+	idOrName: string,
+	options: {
+		name?: string;
+		size?: string;
+		storageMb?: string;
+		public?: boolean;
+		private?: boolean;
+		pitr?: boolean;
+		deletionProtection?: boolean;
+		pooling?: boolean;
+		persistence?: string;
+		maxmemoryPolicy?: string;
+		innodbBufferPoolSizeMb?: string;
+		maxConnections?: string;
+		performanceSchema?: boolean;
+	},
+) {
+	const { api } = await teamContext();
+	const target = await resolveDatabase(api, idOrName);
+	if (options.size && !SIZES.includes(options.size as Size)) {
+		throw new CliError(`--size must be one of: ${SIZES.join(", ")}.`);
+	}
+	const storageMb =
+		options.storageMb !== undefined
+			? parsePositiveInt(options.storageMb, "--storage-mb")
+			: undefined;
+	const settings: Record<string, unknown> = {};
+	if (options.pooling !== undefined) settings.pooling = options.pooling;
+	if (options.persistence !== undefined)
+		settings.persistence = options.persistence;
+	if (options.maxmemoryPolicy !== undefined)
+		settings.maxmemory_policy = options.maxmemoryPolicy;
+	if (options.innodbBufferPoolSizeMb !== undefined) {
+		settings.innodb_buffer_pool_size_mb = parsePositiveInt(
+			options.innodbBufferPoolSizeMb,
+			"--innodb-buffer-pool-size-mb",
+		);
+	}
+	if (options.maxConnections !== undefined) {
+		settings.max_connections = parsePositiveInt(
+			options.maxConnections,
+			"--max-connections",
+		);
+	}
+	if (options.performanceSchema !== undefined) {
+		settings.performance_schema = options.performanceSchema;
+	}
+
+	const body: Record<string, unknown> = {
+		...(options.name ? { name: options.name } : {}),
+		...(options.size ? { size: options.size } : {}),
+		...(storageMb !== undefined ? { storageMb } : {}),
+		...(options.public ? { public: true } : {}),
+		...(options.private ? { public: false } : {}),
+		...(options.pitr !== undefined ? { pitr: options.pitr } : {}),
+		...(options.deletionProtection !== undefined
+			? { deletionProtection: options.deletionProtection }
+			: {}),
+		...(Object.keys(settings).length > 0 ? { settings } : {}),
+	};
+	if (Object.keys(body).length === 0) {
+		throw new CliError(
+			"Pass at least one option to update (for example --size or --storage-mb).",
+		);
+	}
+
+	const updated = await send<{ id: string; name: string }>(
+		api.PATCH("/databases/{databaseId}", {
+			params: { path: { databaseId: target.id } },
+			body: body as never,
+		}),
+	);
+	if (isJson()) {
+		printJson(updated);
+		return;
+	}
+	console.log(`Updated ${updated.name ?? target.name} (${updated.id}).`);
+}
+
+type DatabaseMetricsResponse = {
+	cpu: [string, number][];
+	memory: [string, number][];
+	disk_used: [string, number][];
+	disk_capacity: [string, number][];
+};
+
+const METRIC_RANGES: Record<string, { seconds: number; step: number }> = {
+	"1h": { seconds: 3600, step: 60 },
+	"24h": { seconds: 86_400, step: 720 },
+	"7d": { seconds: 7 * 86_400, step: 5040 },
+	"30d": { seconds: 30 * 86_400, step: 21_600 },
+};
+
+export async function databaseMetrics(
+	idOrName: string,
+	options: { range?: string } = {},
+) {
+	const rangeKey = options.range ?? "24h";
+	const spec = METRIC_RANGES[rangeKey];
+	if (!spec) {
+		throw new CliError("--range must be one of: 1h, 24h, 7d, 30d.");
+	}
+	const { api } = await teamContext();
+	const target = await resolveDatabase(api, idOrName);
+	const until = new Date();
+	const since = new Date(until.getTime() - spec.seconds * 1000);
+	const metrics = await send<DatabaseMetricsResponse>(
+		(api.GET as unknown as (path: string, init: unknown) => Promise<unknown>)(
+			"/databases/{databaseId}/metrics",
+			{
+				params: {
+					path: { databaseId: target.id },
+					query: {
+						since: since.toISOString(),
+						until: until.toISOString(),
+						step: spec.step,
+					},
+				},
+			},
+		) as never,
+	);
+	if (isJson()) {
+		printJson(metrics);
+		return;
+	}
+	const latest = (points: [string, number][]) => points.at(-1)?.[1];
+	const peak = (points: [string, number][]) =>
+		points.length > 0
+			? points.reduce((max, [, value]) => Math.max(max, value), 0)
+			: undefined;
+	const cpuNow = latest(metrics.cpu);
+	const cpuMax = peak(metrics.cpu);
+	const memNow = latest(metrics.memory);
+	const memMax = peak(metrics.memory);
+	const diskUsed = latest(metrics.disk_used);
+	const diskCap = latest(metrics.disk_capacity);
+	printTable(
+		["METRIC", "LATEST", "PEAK"],
+		[
+			[
+				"CPU",
+				cpuNow !== undefined ? `${cpuNow.toFixed(1)}%` : "-",
+				cpuMax !== undefined ? `${cpuMax.toFixed(1)}%` : "-",
+			],
+			[
+				"Memory",
+				memNow !== undefined ? `${memNow.toFixed(1)}%` : "-",
+				memMax !== undefined ? `${memMax.toFixed(1)}%` : "-",
+			],
+			[
+				"Disk",
+				diskUsed !== undefined && diskCap !== undefined
+					? `${formatBytes(diskUsed)} / ${formatBytes(diskCap)}`
+					: "-",
+				"-",
+			],
 		],
 	);
 }
@@ -349,7 +546,7 @@ export async function createDatabase(options: {
 			? parsePositiveInt(options.storageMb, "--storage-mb")
 			: 1024;
 
-	const created = await send<{ id: string; name: string }>(
+	const created = await send<{ id: string; name?: string }>(
 		api.POST("/databases", {
 			body: {
 				name,
@@ -361,11 +558,12 @@ export async function createDatabase(options: {
 			},
 		}),
 	);
+	const createdName = created.name ?? name;
 	if (isJson()) {
-		printJson(created);
+		printJson({ ...created, name: createdName });
 		return;
 	}
-	console.log(`Created ${created.name} (${created.id}).`);
+	console.log(`Created ${createdName} (${created.id}).`);
 }
 
 export async function removeDatabase(idOrName: string) {
@@ -617,7 +815,7 @@ export async function restoreDatabaseBackup(
 	options: { name: string; targetTime?: string },
 ) {
 	const { api } = await teamContext();
-	const restored = await send<{ id: string; name: string }>(
+	const restored = await send<{ id: string; name?: string }>(
 		api.POST("/database-backups/{backupId}/restore", {
 			params: { path: { backupId } },
 			body: {
@@ -626,11 +824,12 @@ export async function restoreDatabaseBackup(
 			},
 		}),
 	);
+	const restoredName = restored.name ?? options.name;
 	if (isJson()) {
-		printJson(restored);
+		printJson({ ...restored, name: restoredName });
 		return;
 	}
 	console.log(
-		`Restored backup ${backupId} into ${restored.name} (${restored.id}).`,
+		`Restored backup ${backupId} into ${restoredName} (${restored.id}).`,
 	);
 }
