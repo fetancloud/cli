@@ -94,13 +94,20 @@ async function watchDeploymentState(options: {
 	}
 }
 
-async function waitForReadyInstance(api: Api, applicationId: string) {
+async function waitForReadyInstance(api: Api, application: Application) {
+	if (
+		application.workloads.length > 0 &&
+		application.workloads.every((workload) => workload.min_replicas === 0)
+	) {
+		note("Deployment is live (scales to zero when idle).");
+		return;
+	}
 	note("Waiting for instance to be ready...");
 	const deadline = Date.now() + 120_000;
 	for (;;) {
 		const instances = await send<{ status: string }[]>(
 			api.GET("/applications/{id}/instances", {
-				params: { path: { id: applicationId } },
+				params: { path: { id: application.id } },
 			}),
 		);
 		if (instances.some((instance) => instance.status === "running")) {
@@ -186,7 +193,7 @@ export async function deploy(options: DeployOptions = {}) {
 		deploymentId,
 	});
 	if (options.wait) {
-		await waitForReadyInstance(api, applicationId);
+		await waitForReadyInstance(api, application);
 	}
 	const hostname =
 		application.primary_hostname ?? application.generated_hostname;
