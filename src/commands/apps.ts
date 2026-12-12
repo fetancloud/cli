@@ -12,6 +12,7 @@ import {
 import {
 	CliError,
 	confirmAction,
+	formatBytes,
 	isJson,
 	note,
 	pick,
@@ -96,7 +97,7 @@ export async function uploadSourceArchive(
 	dir: string,
 ) {
 	const archive = await createArchive(dir);
-	note(`Uploading ${(archive.byteLength / 1_048_576).toFixed(1)} MB`);
+	note(`Uploading ${formatBytes(archive.byteLength)}`);
 	const upload = await send<{
 		url: string;
 		headers: Record<string, string>;
