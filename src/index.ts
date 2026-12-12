@@ -182,7 +182,7 @@ program
 	.option("--no-cache", "disable build cache")
 	.action(deploy);
 program
-	.command("logs")
+	.command("logs [app]")
 	.description("Show the application's logs.")
 	.option("--source <source>", "runtime, build, or cron")
 	.option("--build-id <id>", "filter by build id")
@@ -197,6 +197,7 @@ program
 	.option("--search <text>", "search log lines")
 	.option("--timestamps", "print timestamps")
 	.option("-f, --follow", "keep streaming new logs")
+	.option("--no-follow", "print recent logs and exit")
 	.action(logs);
 program
 	.command("open")

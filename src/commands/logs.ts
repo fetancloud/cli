@@ -1,5 +1,5 @@
-import { type Api, linked, send } from "#/api";
-import { CliError, isJson, printJson } from "#/cli";
+import { type Api, resolveApp, send } from "#/api";
+import { CliError, isJson, note, printJson } from "#/cli";
 import { streamSse } from "#/sse";
 
 export type LogEntry = {
@@ -71,14 +71,22 @@ export async function drain(
 		: (page.entries.at(-1)?.timestamp ?? cursor);
 }
 
-export async function logs(options: LogOptions) {
+export async function logs(
+	appOrOptions?: string | LogOptions,
+	maybeOptions?: LogOptions,
+) {
+	const appArg = typeof appOrOptions === "string" ? appOrOptions : undefined;
+	const options =
+		typeof appOrOptions === "string"
+			? (maybeOptions ?? {})
+			: (appOrOptions ?? {});
 	const limit = options.limit ? Number(options.limit) : 200;
 	if (!Number.isInteger(limit) || limit < 1 || limit > 1000) {
 		throw new CliError("--limit must be an integer between 1 and 1000.");
 	}
 	const since = options.since && parseTime(options.since, "--since");
 	const until = options.until && parseTime(options.until, "--until");
-	const { api, token, teamId, applicationId } = await linked();
+	const { api, token, teamId, applicationId } = await resolveApp(appArg);
 	const recent = await send<LogPage>(
 		api.GET("/applications/{id}/logs", {
 			params: {
@@ -103,6 +111,10 @@ export async function logs(options: LogOptions) {
 	const entries = recent.entries.reverse();
 	if (isJson() && !options.follow) {
 		printJson(entries);
+		return;
+	}
+	if (entries.length === 0 && !options.follow) {
+		note("No logs found.");
 		return;
 	}
 	entries.forEach((entry) =>
