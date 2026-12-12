@@ -97,7 +97,7 @@ export async function logs(
 	let buildId = options.buildId;
 	let source =
 		options.source ?? (buildId || options.build ? "build" : undefined);
-	if (options.build && !buildId) {
+	if ((options.build || source === "build") && !buildId) {
 		const app = await send<Application>(
 			api.GET("/applications/{id}", {
 				params: { path: { id: applicationId } },
