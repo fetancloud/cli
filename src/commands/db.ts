@@ -454,6 +454,7 @@ export async function databaseMetrics(
 	const memNow = latest(metrics.memory);
 	const memMax = peak(metrics.memory);
 	const diskUsed = latest(metrics.disk_used);
+	const diskPeak = peak(metrics.disk_used);
 	const diskCap = latest(metrics.disk_capacity);
 	printTable(
 		["METRIC", "LATEST", "PEAK"],
@@ -472,8 +473,10 @@ export async function databaseMetrics(
 				"Disk",
 				diskUsed !== undefined && diskCap !== undefined
 					? `${formatBytes(diskUsed)} / ${formatBytes(diskCap)}`
-					: "-",
-				"-",
+					: diskUsed !== undefined
+						? formatBytes(diskUsed)
+						: "-",
+				diskPeak !== undefined ? formatBytes(diskPeak) : "-",
 			],
 		],
 	);
