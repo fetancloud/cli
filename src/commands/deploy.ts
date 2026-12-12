@@ -76,16 +76,6 @@ async function watchDeploymentState(options: {
 		return deployment;
 	};
 
-	const watchAbort = new AbortController();
-	const stream = streamSse<unknown>(
-		`/applications/${options.applicationId}/watch`,
-		{
-			token: options.token,
-			teamId: options.teamId,
-			signal: watchAbort.signal,
-		},
-	)[Symbol.asyncIterator]();
-
 	try {
 		for (;;) {
 			const deployment = await checkStatus();
@@ -95,14 +85,9 @@ async function watchDeploymentState(options: {
 					deployment.error ?? `Deployment ${deployment.status}.`,
 				);
 			}
-			// Wait for either the next live watch tick or a 3s fallback check.
-			await Promise.race([
-				stream.next().catch(() => undefined),
-				scheduler.wait(3000),
-			]);
+			await scheduler.wait(2500);
 		}
 	} finally {
-		watchAbort.abort();
 		logAbort.abort();
 		await tailPromise;
 	}
