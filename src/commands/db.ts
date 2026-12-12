@@ -72,7 +72,21 @@ type DatabaseDetail = {
 		backup_hour: number | null;
 		backup_retention_days: number | null;
 		pitr: boolean;
+		deletion_protection?: boolean;
+		settings?: Record<string, unknown>;
 	};
+	environments?: {
+		workloads?: {
+			size: string | null;
+			vcpu: number;
+			memory_mb: number;
+		}[];
+	}[];
+	volumes?: {
+		size_mb: number;
+		max_size_mb?: number | null;
+		status?: string;
+	}[];
 };
 
 type DatabaseCredentials = {
@@ -256,6 +270,9 @@ export async function getDatabase(idOrName: string) {
 		printJson(db);
 		return;
 	}
+	const workload = db.environments?.[0]?.workloads?.[0];
+	const volume = db.volumes?.[0];
+	const settingsEntries = Object.entries(db.managedDatabase.settings ?? {});
 	printTable(
 		["FIELD", "VALUE"],
 		[
@@ -265,11 +282,22 @@ export async function getDatabase(idOrName: string) {
 			["engine", db.managedDatabase.engine],
 			["version", db.managedDatabase.version],
 			["region", `${db.region.name} (${db.region.code})`],
+			[
+				"size",
+				workload
+					? `${workload.size ?? "custom"} (${workload.vcpu} vCPU, ${workload.memory_mb} MB)`
+					: "-",
+			],
+			["storage", volume ? `${volume.size_mb} MB` : "-"],
 			["host", db.host ?? "-"],
 			["port", db.port !== null ? String(db.port) : "-"],
 			["database", db.managedDatabase.database_name ?? "-"],
 			["username", db.managedDatabase.username ?? "-"],
 			["public", db.managedDatabase.public ? "yes" : "no"],
+			[
+				"deletion protection",
+				db.managedDatabase.deletion_protection ? "enabled" : "disabled",
+			],
 			[
 				"backups",
 				db.managedDatabase.backup_retention_days
@@ -277,6 +305,14 @@ export async function getDatabase(idOrName: string) {
 					: "disabled",
 			],
 			["pitr", db.managedDatabase.pitr ? "enabled" : "disabled"],
+			...(settingsEntries.length > 0
+				? [
+						[
+							"settings",
+							settingsEntries.map(([k, v]) => `${k}=${String(v)}`).join(", "),
+						],
+					]
+				: []),
 			...(db.failureReason ? [["failure", db.failureReason]] : []),
 		],
 	);
