@@ -170,6 +170,7 @@ program
 	.option("--command <cmd>", "start command")
 	.option("--build-command <cmd>", "build command")
 	.option("--dockerfile <path>", "Dockerfile path")
+	.option("--no-deploy", "create the application without starting a deployment")
 	.action(init);
 program
 	.command("deploy")
@@ -252,6 +253,7 @@ apps
 	.option("--command <cmd>", "start command")
 	.option("--build-command <cmd>", "build command")
 	.option("--dockerfile <path>", "Dockerfile path")
+	.option("--no-deploy", "create the application without starting a deployment")
 	.action(createAppCommand);
 apps
 	.command("pause [id]")

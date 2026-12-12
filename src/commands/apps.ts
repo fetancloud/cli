@@ -51,6 +51,7 @@ export type CreateAppOptions = {
 	command?: string;
 	buildCommand?: string;
 	dockerfile?: string;
+	deploy?: boolean;
 };
 
 async function promptText(message: string, defaultValue?: string) {
@@ -193,6 +194,7 @@ export async function createApp(options: CreateAppOptions) {
 				type,
 				source,
 				...(type === "worker" ? { trigger: { type: "always" as const } } : {}),
+				...(options.deploy === false ? { deploy: false } : {}),
 				workload: {
 					size,
 					spec: {
