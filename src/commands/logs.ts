@@ -84,9 +84,9 @@ export async function logs(
 ) {
 	const appArg = typeof appOrOptions === "string" ? appOrOptions : undefined;
 	const options =
-		typeof appOrOptions === "string"
-			? (maybeOptions ?? {})
-			: (appOrOptions ?? {});
+		typeof appOrOptions === "object" && appOrOptions !== null
+			? appOrOptions
+			: (maybeOptions ?? {});
 	const limit = options.limit ? Number(options.limit) : 200;
 	if (!Number.isInteger(limit) || limit < 1 || limit > 1000) {
 		throw new CliError("--limit must be an integer between 1 and 1000.");
