@@ -310,7 +310,16 @@ export async function getApp(id?: string) {
 				primary?.size ??
 					(primary ? `${primary.vcpu}vCPU/${primary.memory_mb}MB` : "-"),
 			],
-			["deployment", application.deployment?.id ?? "-"],
+			["live deployment", application.live_deployment_id ?? "-"],
+			...(application.deployment &&
+			application.deployment.id !== application.live_deployment_id
+				? [
+						[
+							"latest deployment",
+							`${application.deployment.id} (${application.deployment.status})`,
+						],
+					]
+				: []),
 		],
 	);
 	if (instances.length > 0) {
