@@ -185,6 +185,7 @@ program
 	.command("logs [app]")
 	.description("Show the application's logs.")
 	.option("--source <source>", "runtime, build, or cron")
+	.option("--build", "show build logs for the latest deployment")
 	.option("--build-id <id>", "filter by build id")
 	.option("--deployment-id <id>", "filter by deployment id")
 	.option("--job-run-id <id>", "filter by cron run id")

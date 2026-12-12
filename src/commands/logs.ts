@@ -1,4 +1,10 @@
-import { type Api, resolveApp, send } from "#/api";
+import {
+	type Api,
+	type Application,
+	type Deployment,
+	resolveApp,
+	send,
+} from "#/api";
 import { CliError, isJson, note, printJson } from "#/cli";
 import { streamSse } from "#/sse";
 
@@ -17,6 +23,7 @@ type LogPage = {
 
 export type LogOptions = {
 	source?: "runtime" | "build" | "cron";
+	build?: boolean;
 	buildId?: string;
 	deploymentId?: string;
 	jobRunId?: string;
@@ -87,6 +94,32 @@ export async function logs(
 	const since = options.since && parseTime(options.since, "--since");
 	const until = options.until && parseTime(options.until, "--until");
 	const { api, token, teamId, applicationId } = await resolveApp(appArg);
+	let buildId = options.buildId;
+	let source =
+		options.source ?? (buildId || options.build ? "build" : undefined);
+	if (options.build && !buildId) {
+		const app = await send<Application>(
+			api.GET("/applications/{id}", {
+				params: { path: { id: applicationId } },
+			}),
+		);
+		const latestDeploymentId = app.deployment?.id ?? app.live_deployment_id;
+		if (!latestDeploymentId) {
+			throw new CliError("This application has no deployments yet.");
+		}
+		const deployment = await send<Deployment>(
+			api.GET("/deployments/{deploymentId}", {
+				params: { path: { deploymentId: latestDeploymentId } },
+			}),
+		);
+		if (!deployment.build?.id) {
+			throw new CliError(
+				`Deployment ${latestDeploymentId} has no build logs (image deploy).`,
+			);
+		}
+		buildId = deployment.build.id;
+		source = "build";
+	}
 	const recent = await send<LogPage>(
 		api.GET("/applications/{id}/logs", {
 			params: {
@@ -94,8 +127,8 @@ export async function logs(
 				query: {
 					order: "backward",
 					limit,
-					source: options.source,
-					buildId: options.buildId,
+					source,
+					buildId,
 					deploymentId: options.deploymentId,
 					jobRunId: options.jobRunId,
 					instance: options.instance,
@@ -114,7 +147,11 @@ export async function logs(
 		return;
 	}
 	if (entries.length === 0 && !options.follow) {
-		note("No logs found.");
+		note(
+			source === "build"
+				? "No build logs found."
+				: "No logs found. For build output, run `fetan logs --build`.",
+		);
 		return;
 	}
 	entries.forEach((entry) =>
@@ -133,8 +170,8 @@ export async function logs(
 			token,
 			teamId,
 			query: {
-				source: options.source,
-				buildId: options.buildId,
+				source,
+				buildId,
 				deploymentId: options.deploymentId,
 				jobRunId: options.jobRunId,
 				instance: options.instance,
