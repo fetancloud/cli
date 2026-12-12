@@ -41,6 +41,7 @@ import {
 	listDatabases,
 	removeDatabase,
 	removeDatabaseBackup,
+	resizeDatabase,
 	restoreDatabaseBackup,
 } from "#/commands/db";
 import { deploy } from "#/commands/deploy";
@@ -379,6 +380,27 @@ db.command("create")
 	.option("--size <size>", "instance size (nano..2xlarge)", "micro")
 	.option("--storage-mb <mb>", "disk size in MB", "1024")
 	.action(createDatabase);
+db.command("resize <id>")
+	.alias("update")
+	.description("Resize or update a managed database.")
+	.option("--name <name>", "rename database")
+	.option("--size <size>", "instance size (nano..2xlarge)")
+	.option("--storage-mb <mb>", "disk size in MB (grow-only)")
+	.option("--public", "enable public access")
+	.option("--private", "disable public access")
+	.option("--pitr", "enable point-in-time recovery")
+	.option("--no-pitr", "disable point-in-time recovery")
+	.option("--deletion-protection", "enable deletion protection")
+	.option("--no-deletion-protection", "disable deletion protection")
+	.option("--pooling", "enable Postgres connection pooling")
+	.option("--no-pooling", "disable Postgres connection pooling")
+	.option("--persistence <mode>", "Valkey persistence (none, rdb, aof)")
+	.option("--maxmemory-policy <policy>", "Valkey maxmemory policy")
+	.option("--innodb-buffer-pool-size-mb <mb>", "MySQL InnoDB buffer pool in MB")
+	.option("--max-connections <n>", "MySQL max_connections")
+	.option("--performance-schema", "enable MySQL performance_schema")
+	.option("--no-performance-schema", "disable MySQL performance_schema")
+	.action(resizeDatabase);
 db.command("rm <id>").description("Delete a database.").action(removeDatabase);
 db.command("credentials <id>")
 	.description("Show or rotate database connection credentials.")
