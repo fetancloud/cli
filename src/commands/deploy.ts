@@ -14,6 +14,7 @@ import { streamSse } from "#/sse";
 export type DeployOptions = {
 	dir?: string;
 	detach?: boolean;
+	wait?: boolean;
 	commit?: string;
 	branch?: string;
 	image?: string;
@@ -93,6 +94,27 @@ async function watchDeploymentState(options: {
 	}
 }
 
+async function waitForReadyInstance(api: Api, applicationId: string) {
+	note("Waiting for instance to be ready...");
+	const deadline = Date.now() + 120_000;
+	for (;;) {
+		const instances = await send<{ status: string }[]>(
+			api.GET("/applications/{id}/instances", {
+				params: { path: { id: applicationId } },
+			}),
+		);
+		if (instances.some((instance) => instance.status === "running")) {
+			return;
+		}
+		if (Date.now() >= deadline) {
+			throw new CliError(
+				"Timed out waiting for a running instance. Check `fetan logs` and `fetan apps status`.",
+			);
+		}
+		await scheduler.wait(2000);
+	}
+}
+
 export async function deploy(options: DeployOptions = {}) {
 	const { api, token, teamId, applicationId } = await linked();
 	const application = await send<Application>(
@@ -163,6 +185,9 @@ export async function deploy(options: DeployOptions = {}) {
 		applicationId,
 		deploymentId,
 	});
+	if (options.wait) {
+		await waitForReadyInstance(api, applicationId);
+	}
 	const hostname =
 		application.primary_hostname ?? application.generated_hostname;
 	if (isJson()) {

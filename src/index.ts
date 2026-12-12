@@ -176,6 +176,7 @@ program
 	.description("Deploy the linked application.")
 	.option("--dir <path>", "directory to archive")
 	.option("-d, --detach", "return immediately after starting")
+	.option("-w, --wait", "wait until an instance is running")
 	.option("--commit <sha>", "commit sha (git apps)")
 	.option("--branch <name>", "git branch (git apps)")
 	.option("--image <ref>", "container image override (image apps)")
