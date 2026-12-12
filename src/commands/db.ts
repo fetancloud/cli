@@ -546,7 +546,7 @@ export async function createDatabase(options: {
 			? parsePositiveInt(options.storageMb, "--storage-mb")
 			: 1024;
 
-	const created = await send<{ id: string; name: string }>(
+	const created = await send<{ id: string; name?: string }>(
 		api.POST("/databases", {
 			body: {
 				name,
@@ -558,11 +558,12 @@ export async function createDatabase(options: {
 			},
 		}),
 	);
+	const createdName = created.name ?? name;
 	if (isJson()) {
-		printJson(created);
+		printJson({ ...created, name: createdName });
 		return;
 	}
-	console.log(`Created ${created.name} (${created.id}).`);
+	console.log(`Created ${createdName} (${created.id}).`);
 }
 
 export async function removeDatabase(idOrName: string) {
@@ -814,7 +815,7 @@ export async function restoreDatabaseBackup(
 	options: { name: string; targetTime?: string },
 ) {
 	const { api } = await teamContext();
-	const restored = await send<{ id: string; name: string }>(
+	const restored = await send<{ id: string; name?: string }>(
 		api.POST("/database-backups/{backupId}/restore", {
 			params: { path: { backupId } },
 			body: {
@@ -823,11 +824,12 @@ export async function restoreDatabaseBackup(
 			},
 		}),
 	);
+	const restoredName = restored.name ?? options.name;
 	if (isJson()) {
-		printJson(restored);
+		printJson({ ...restored, name: restoredName });
 		return;
 	}
 	console.log(
-		`Restored backup ${backupId} into ${restored.name} (${restored.id}).`,
+		`Restored backup ${backupId} into ${restoredName} (${restored.id}).`,
 	);
 }
