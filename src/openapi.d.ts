@@ -151,23 +151,6 @@ export interface paths {
 		patch: operations["applications.update"];
 		trace?: never;
 	};
-	"/applications/{id}/watch": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		/** Watch application state */
-		get: operations["applications.watch"];
-		put?: never;
-		post?: never;
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
 	"/uploads": {
 		parameters: {
 			query?: never;
@@ -1357,6 +1340,23 @@ export interface paths {
 		post?: never;
 		/** Revoke a storage access key */
 		delete: operations["storage.keys.revoke"];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/templates/{templateId}/deploy": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Deploy a template */
+		post: operations["templates.deploy"];
+		delete?: never;
 		options?: never;
 		head?: never;
 		patch?: never;
@@ -14753,7 +14753,6 @@ export interface components {
 			jobRole?: string;
 			teamSize?: string;
 			timezone?: string;
-			language?: string;
 		};
 		Session: {
 			readonly id: string;
@@ -15538,16 +15537,6 @@ export interface operations {
 						| {
 								/** @constant */
 								type: "schedule";
-						  }
-						| {
-								/** @constant */
-								type: "event";
-								database_id: string;
-								/** @enum {string} */
-								mode: "list" | "pubsub";
-								key: string;
-								concurrency: number;
-								idle_minutes: number;
 						  };
 					/** @default [] */
 					variables?: {
@@ -15636,17 +15625,12 @@ export interface operations {
 									end: string;
 									replicas: number;
 							  }
-							| {
-									/** @constant */
-									type: "redis_list";
-									database_id: string;
-									key: string;
-									target_length: number;
-							  }
 						)[];
 						minReplicas: number;
 						maxReplicas: number;
 					};
+					/** @default true */
+					deploy?: boolean;
 				};
 			};
 		};
@@ -15838,21 +15822,10 @@ export interface operations {
 										/** @constant */
 										type: "schedule";
 								  }
-								| {
-										/** @constant */
-										type: "event";
-										database_id: string;
-										/** @enum {string} */
-										mode: "list" | "pubsub";
-										key: string;
-										concurrency: number;
-										idle_minutes: number;
-								  }
 						  )
 						| null;
 					favicon?: string | null;
 					startCommand?: string[];
-					autoRollback?: boolean;
 					health?:
 						| (
 								| {
@@ -15874,6 +15847,10 @@ export interface operations {
 						/** @enum {string} */
 						protocol: "http" | "tcp";
 					}[];
+					movedPorts?: {
+						from: number;
+						to: number;
+					}[];
 					deploy: boolean;
 				};
 			};
@@ -15886,41 +15863,6 @@ export interface operations {
 				};
 				content: {
 					"application/json": unknown;
-				};
-			};
-			/** @description Error */
-			default: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": {
-						code: string;
-						message: string;
-						issues?: unknown[];
-					};
-				};
-			};
-		};
-	};
-	"applications.watch": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path: {
-				id: string;
-			};
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description Success */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"text/event-stream": string;
 				};
 			};
 			/** @description Error */
@@ -16189,6 +16131,7 @@ export interface operations {
 				workloadId: string;
 				cols?: number;
 				rows?: number;
+				command?: string | string[];
 			};
 			header?: never;
 			path: {
@@ -16350,13 +16293,6 @@ export interface operations {
 								start: string;
 								end: string;
 								replicas: number;
-						  }
-						| {
-								/** @constant */
-								type: "redis_list";
-								database_id: string;
-								key: string;
-								target_length: number;
 						  }
 					)[];
 					size?:
@@ -19674,6 +19610,53 @@ export interface operations {
 			};
 		};
 	};
+	"templates.deploy": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				templateId:
+					| "wordpress"
+					| "umami"
+					| "n8n"
+					| "vaultwarden"
+					| "uptime-kuma";
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": {
+					name: string;
+					regionId: string;
+				};
+			};
+		};
+		responses: {
+			/** @description Success */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": unknown;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": {
+						code: string;
+						message: string;
+						issues?: unknown[];
+					};
+				};
+			};
+		};
+	};
 	"variables.list": {
 		parameters: {
 			query?: {
@@ -20466,7 +20449,6 @@ export interface operations {
 					jobRole?: string;
 					teamSize?: string;
 					timezone?: string;
-					language?: string;
 					phoneNumber?: string;
 				};
 			};
@@ -21344,7 +21326,6 @@ export interface operations {
 					jobRole?: string;
 					teamSize?: string;
 					timezone?: string;
-					language?: string;
 					phoneNumber?: string;
 				};
 			};
