@@ -318,77 +318,32 @@ export async function getDatabase(idOrName: string) {
 	);
 }
 
-export async function resizeDatabase(
+export async function updateDatabase(
 	idOrName: string,
 	options: {
 		name?: string;
-		size?: string;
-		storageMb?: string;
 		public?: boolean;
 		private?: boolean;
-		pitr?: boolean;
 		deletionProtection?: boolean;
-		pooling?: boolean;
-		persistence?: string;
-		maxmemoryPolicy?: string;
-		innodbBufferPoolSizeMb?: string;
-		maxConnections?: string;
-		performanceSchema?: boolean;
 	},
 ) {
 	const { api } = await teamContext();
 	const target = await resolveDatabase(api, idOrName);
-	if (options.size && !SIZES.includes(options.size as Size)) {
-		throw new CliError(`--size must be one of: ${SIZES.join(", ")}.`);
-	}
-	const storageMb =
-		options.storageMb !== undefined
-			? parsePositiveInt(options.storageMb, "--storage-mb")
-			: undefined;
-	const settings: Record<string, unknown> = {};
-	if (options.pooling !== undefined) settings.pooling = options.pooling;
-	if (options.persistence !== undefined)
-		settings.persistence = options.persistence;
-	if (options.maxmemoryPolicy !== undefined)
-		settings.maxmemory_policy = options.maxmemoryPolicy;
-	if (options.innodbBufferPoolSizeMb !== undefined) {
-		settings.innodb_buffer_pool_size_mb = parsePositiveInt(
-			options.innodbBufferPoolSizeMb,
-			"--innodb-buffer-pool-size-mb",
-		);
-	}
-	if (options.maxConnections !== undefined) {
-		settings.max_connections = parsePositiveInt(
-			options.maxConnections,
-			"--max-connections",
-		);
-	}
-	if (options.performanceSchema !== undefined) {
-		settings.performance_schema = options.performanceSchema;
-	}
-
-	const body: Record<string, unknown> = {
-		...(options.name ? { name: options.name } : {}),
-		...(options.size ? { size: options.size } : {}),
-		...(storageMb !== undefined ? { storageMb } : {}),
-		...(options.public ? { public: true } : {}),
-		...(options.private ? { public: false } : {}),
-		...(options.pitr !== undefined ? { pitr: options.pitr } : {}),
-		...(options.deletionProtection !== undefined
-			? { deletionProtection: options.deletionProtection }
-			: {}),
-		...(Object.keys(settings).length > 0 ? { settings } : {}),
+	const body = {
+		name: options.name,
+		public: options.public ? true : options.private ? false : undefined,
+		deletionProtection: options.deletionProtection,
 	};
-	if (Object.keys(body).length === 0) {
+	if (Object.values(body).every((value) => value === undefined)) {
 		throw new CliError(
-			"Pass at least one option to update (for example --size or --storage-mb).",
+			"Pass at least one option to update (for example --name or --public).",
 		);
 	}
 
 	const updated = await send<{ id: string; name: string }>(
 		api.PATCH("/databases/{databaseId}", {
 			params: { path: { databaseId: target.id } },
-			body: body as never,
+			body,
 		}),
 	);
 	if (isJson()) {

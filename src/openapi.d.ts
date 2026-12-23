@@ -17826,41 +17826,8 @@ export interface operations {
 			content: {
 				"application/json": {
 					name?: string;
-					size?:
-						| (
-								| "nano"
-								| "micro"
-								| "small"
-								| "medium"
-								| "large"
-								| "xlarge"
-								| "2xlarge"
-						  )
-						| {
-								vcpu: number;
-								memory_mb: number;
-						  };
-					storageMb?: number;
 					public?: boolean;
-					backupHour?: number;
-					backupRetentionDays?: number;
-					pitr?: boolean;
 					deletionProtection?: boolean;
-					settings?: {
-						pooling?: boolean;
-						/** @enum {string} */
-						persistence?: "none" | "rdb" | "aof";
-						/** @enum {string} */
-						maxmemory_policy?:
-							| "noeviction"
-							| "allkeys-lru"
-							| "allkeys-lfu"
-							| "allkeys-random"
-							| "volatile-lru"
-							| "volatile-lfu"
-							| "volatile-random"
-							| "volatile-ttl";
-					};
 				};
 			};
 		};

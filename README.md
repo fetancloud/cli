@@ -38,7 +38,7 @@ fetan env <cmd>                   # ls, set, import, pull, rm, link, unlink
 fetan domains <cmd>               # ls, add, verify, primary, rm
 fetan volumes <cmd>               # ls, create, resize, rm, snapshots, restore
 fetan cron <cmd>                  # ls, create, enable, disable, rm, run, runs, logs
-fetan db <cmd>                    # ls, get, create, rm, credentials, connect, backups
+fetan db <cmd>                    # ls, get, create, update, rm, credentials, connect, backups
 fetan registry <cmd>              # login, repos, tags
 fetan storage <cmd>               # buckets, keys, ls, cp, rm
 fetan ai <cmd>                    # models, keys, logs, log
