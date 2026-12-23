@@ -841,7 +841,10 @@ export interface paths {
 		};
 		get?: never;
 		put?: never;
-		/** Restore a database backup */
+		/**
+		 * Restore a database backup
+		 * @description Replaces the database's contents with the backup. The database keeps its address and credentials.
+		 */
 		post: operations["databases.backups.restore"];
 		delete?: never;
 		options?: never;
@@ -17960,15 +17963,7 @@ export interface operations {
 			};
 			cookie?: never;
 		};
-		requestBody: {
-			content: {
-				"application/json": {
-					name: string;
-					/** Format: date-time */
-					targetTime?: string;
-				};
-			};
-		};
+		requestBody?: never;
 		responses: {
 			/** @description Success */
 			200: {

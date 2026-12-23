@@ -493,26 +493,19 @@ export async function removeDatabaseBackup(backupId: string) {
 	console.log(`Deleted backup ${backupId}.`);
 }
 
-export async function restoreDatabaseBackup(
-	backupId: string,
-	options: { name: string; targetTime?: string },
-) {
+export async function restoreDatabaseBackup(backupId: string) {
 	const { api } = await teamContext();
-	const restored = await send<{ id: string; name?: string }>(
+	await confirmAction(
+		`Restore backup ${backupId}? This replaces the database's current data with the backup.`,
+	);
+	const restored = await send(
 		api.POST("/database-backups/{backupId}/restore", {
 			params: { path: { backupId } },
-			body: {
-				name: options.name,
-				...(options.targetTime ? { targetTime: options.targetTime } : {}),
-			},
 		}),
 	);
-	const restoredName = restored.name ?? options.name;
 	if (isJson()) {
-		printJson({ ...restored, name: restoredName });
+		printJson(restored);
 		return;
 	}
-	console.log(
-		`Restored backup ${backupId} into ${restoredName} (${restored.id}).`,
-	);
+	console.log(`Restoring backup ${backupId}.`);
 }

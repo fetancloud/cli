@@ -414,9 +414,7 @@ dbBackups
 	.action(removeDatabaseBackup);
 dbBackups
 	.command("restore <backupId>")
-	.description("Restore a backup into a new database.")
-	.requiredOption("--name <name>", "new database name")
-	.option("--target-time <iso>", "point-in-time recovery timestamp")
+	.description("Replace a database's data with a backup.")
 	.action(restoreDatabaseBackup);
 
 const cron = program.command("cron").description("Manage cron jobs.");
