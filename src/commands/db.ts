@@ -19,22 +19,11 @@ import {
 	pick,
 	printJson,
 	printTable,
-	type Size,
-	SIZES,
 } from "#/cli";
 
-type Engine = "postgres" | "mysql" | "valkey" | "libsql";
+const ENGINES = ["postgres", "mysql"] as const;
 
-type CatalogEntry = {
-	label: string;
-	port: number;
-	default: string;
-	backups: boolean;
-	sql: boolean;
-	versions: { id: string; image: string }[];
-};
-
-type Catalog = Record<Engine, CatalogEntry>;
+type Engine = (typeof ENGINES)[number];
 
 type Region = {
 	id: string;
@@ -50,7 +39,6 @@ type DatabaseSummary = {
 	region: { code: string; name: string };
 	managedDatabase: {
 		engine: Engine;
-		version: string;
 		deletion_protection: boolean;
 	};
 };
@@ -65,28 +53,11 @@ type DatabaseDetail = {
 	region: { code: string; name: string };
 	managedDatabase: {
 		engine: Engine;
-		version: string;
 		username: string | null;
 		database_name: string | null;
 		public: boolean;
-		backup_hour: number | null;
-		backup_retention_days: number | null;
-		pitr: boolean;
-		deletion_protection?: boolean;
-		settings?: Record<string, unknown>;
+		deletion_protection: boolean;
 	};
-	environments?: {
-		workloads?: {
-			size: string | null;
-			vcpu: number;
-			memory_mb: number;
-		}[];
-	}[];
-	volumes?: {
-		size_mb: number;
-		max_size_mb?: number | null;
-		status?: string;
-	}[];
 };
 
 type DatabaseCredentials = {
@@ -107,10 +78,6 @@ type QueryResponse = {
 		durationMs: number;
 		truncated: boolean;
 	};
-};
-
-type CommandResponse = {
-	output: unknown;
 };
 
 type DatabaseBackup = {
@@ -191,45 +158,6 @@ function printQueryResult(response: QueryResponse) {
 	);
 }
 
-function printCommandOutput(response: CommandResponse) {
-	const { output } = response;
-	if (output === null || output === undefined) {
-		console.log("(nil)");
-		return;
-	}
-	if (Array.isArray(output)) {
-		if (output.length === 0) {
-			console.log("(empty array)");
-			return;
-		}
-		output.forEach((item, index) => {
-			const formatted =
-				typeof item === "object" && item !== null
-					? JSON.stringify(item)
-					: String(item);
-			console.log(`${index + 1}) ${formatted}`);
-		});
-		return;
-	}
-	if (typeof output === "object") {
-		printJson(output);
-		return;
-	}
-	console.log(String(output));
-}
-
-function tokenizeArgs(input: string) {
-	return Array.from(input.matchAll(/"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S+)/g)).map(
-		(match) => {
-			if (match[1] !== undefined) {
-				return match[1].replace(/\\(.)/g, "$1");
-			}
-			if (match[2] !== undefined) return match[2];
-			return match[3] ?? "";
-		},
-	);
-}
-
 export async function listDatabases(options: {
 	search?: string;
 	engine?: string;
@@ -246,12 +174,11 @@ export async function listDatabases(options: {
 		return;
 	}
 	printTable(
-		["ID", "NAME", "ENGINE", "VERSION", "REGION", "STATUS"],
+		["ID", "NAME", "ENGINE", "REGION", "STATUS"],
 		items.map((db) => [
 			db.id,
 			db.name,
 			db.managedDatabase.engine,
-			db.managedDatabase.version,
 			db.region.code,
 			db.status,
 		]),
@@ -270,9 +197,6 @@ export async function getDatabase(idOrName: string) {
 		printJson(db);
 		return;
 	}
-	const workload = db.environments?.[0]?.workloads?.[0];
-	const volume = db.volumes?.[0];
-	const settingsEntries = Object.entries(db.managedDatabase.settings ?? {});
 	printTable(
 		["FIELD", "VALUE"],
 		[
@@ -280,15 +204,7 @@ export async function getDatabase(idOrName: string) {
 			["name", db.name],
 			["status", db.status],
 			["engine", db.managedDatabase.engine],
-			["version", db.managedDatabase.version],
 			["region", `${db.region.name} (${db.region.code})`],
-			[
-				"size",
-				workload
-					? `${workload.size ?? "custom"} (${workload.vcpu} vCPU, ${workload.memory_mb} MB)`
-					: "-",
-			],
-			["storage", volume ? `${volume.size_mb} MB` : "-"],
 			["host", db.host ?? "-"],
 			["port", db.port !== null ? String(db.port) : "-"],
 			["database", db.managedDatabase.database_name ?? "-"],
@@ -298,21 +214,6 @@ export async function getDatabase(idOrName: string) {
 				"deletion protection",
 				db.managedDatabase.deletion_protection ? "enabled" : "disabled",
 			],
-			[
-				"backups",
-				db.managedDatabase.backup_retention_days
-					? `${db.managedDatabase.backup_retention_days}d @ ${db.managedDatabase.backup_hour ?? 0}:00 UTC`
-					: "disabled",
-			],
-			["pitr", db.managedDatabase.pitr ? "enabled" : "disabled"],
-			...(settingsEntries.length > 0
-				? [
-						[
-							"settings",
-							settingsEntries.map(([k, v]) => `${k}=${String(v)}`).join(", "),
-						],
-					]
-				: []),
 			...(db.failureReason ? [["failure", db.failureReason]] : []),
 		],
 	);
@@ -356,44 +257,25 @@ export async function updateDatabase(
 export async function createDatabase(options: {
 	name?: string;
 	engine?: string;
-	version?: string;
 	region?: string;
-	size?: string;
-	storageMb?: string;
 }) {
 	const { api } = await teamContext();
-	const [catalog, regions] = await Promise.all([
-		send<Catalog>(api.GET("/databases/catalog")),
-		send<Region[]>(api.GET("/regions")),
-	]);
+	const regions = await send<Region[]>(api.GET("/regions"));
 
 	const name = options.name ?? (await promptText("Database name"));
 
-	const engines = Object.entries(catalog).map(([id, entry]) => ({
-		id: id as Engine,
-		...entry,
-	}));
-	const selectedEngine = options.engine
-		? engines.find((entry) => entry.id === options.engine)
+	const engine = options.engine
+		? ENGINES.find((entry) => entry === options.engine)
 		: await pick({
 				message: "Choose an engine",
 				empty: "No database engines available.",
 				nonInteractiveHint:
 					"Multiple engines available. Pass --engine <engine>.",
-				items: engines,
-				label: (entry) => entry.label,
+				items: [...ENGINES],
+				label: (entry) => entry,
 			});
-	if (!selectedEngine) {
-		throw new CliError(
-			`--engine must be one of: ${engines.map((entry) => entry.id).join(", ")}.`,
-		);
-	}
-
-	const version = options.version ?? selectedEngine.default;
-	if (!selectedEngine.versions.some((entry) => entry.id === version)) {
-		throw new CliError(
-			`Version ${version} is not available for ${selectedEngine.id}.`,
-		);
+	if (!engine) {
+		throw new CliError(`--engine must be one of: ${ENGINES.join(", ")}.`);
 	}
 
 	const activeRegions = regions.filter((entry) => entry.status === "active");
@@ -411,25 +293,9 @@ export async function createDatabase(options: {
 			});
 	if (!region) throw new CliError(`Region ${options.region} was not found.`);
 
-	const size = (options.size ?? "micro") as Size;
-	if (!SIZES.includes(size)) {
-		throw new CliError(`--size must be one of: ${SIZES.join(", ")}.`);
-	}
-	const storageMb =
-		options.storageMb !== undefined
-			? parsePositiveInt(options.storageMb, "--storage-mb")
-			: 1024;
-
 	const created = await send<{ id: string; name?: string }>(
 		api.POST("/databases", {
-			body: {
-				name,
-				engine: selectedEngine.id,
-				version,
-				regionId: region.id,
-				size,
-				storageMb,
-			},
+			body: { name, engine, regionId: region.id },
 		}),
 	);
 	const createdName = created.name ?? name;
@@ -495,11 +361,8 @@ export async function databaseCredentials(
 
 export async function connectDatabase(
 	idOrName: string,
-	options: { sql?: string; cmd?: string[]; write?: boolean; limit?: string },
+	options: { sql?: string; write?: boolean; limit?: string },
 ) {
-	if (options.sql !== undefined && options.cmd !== undefined) {
-		throw new CliError("Pass either --sql or --cmd, not both.");
-	}
 	const limit =
 		options.limit !== undefined
 			? parsePositiveInt(options.limit, "--limit")
@@ -508,15 +371,8 @@ export async function connectDatabase(
 
 	const { api } = await teamContext();
 	const target = await resolveDatabase(api, idOrName);
-	const catalog = await send<Catalog>(api.GET("/databases/catalog"));
-	const isSql = catalog[target.managedDatabase.engine]?.sql ?? true;
 
 	if (options.sql !== undefined) {
-		if (!isSql) {
-			throw new CliError(
-				`${target.name} (${target.managedDatabase.engine}) does not support SQL queries. Use --cmd instead.`,
-			);
-		}
 		const response = await send<QueryResponse>(
 			api.POST("/databases/{databaseId}/query", {
 				params: { path: { databaseId: target.id } },
@@ -531,30 +387,8 @@ export async function connectDatabase(
 		return;
 	}
 
-	if (options.cmd !== undefined) {
-		if (isSql) {
-			throw new CliError(
-				`${target.name} (${target.managedDatabase.engine}) is a SQL database. Use --sql instead.`,
-			);
-		}
-		const response = await send<CommandResponse>(
-			api.POST("/databases/{databaseId}/command", {
-				params: { path: { databaseId: target.id } },
-				body: { args: options.cmd, readOnly },
-			}),
-		);
-		if (isJson()) {
-			printJson(response);
-			return;
-		}
-		printCommandOutput(response);
-		return;
-	}
-
 	if (!process.stdin.isTTY) {
-		throw new CliError(
-			`Pass ${isSql ? "--sql" : "--cmd"} in non-interactive mode.`,
-		);
+		throw new CliError("Pass --sql in non-interactive mode.");
 	}
 
 	note(
@@ -577,34 +411,9 @@ export async function connectDatabase(
 			rl.close();
 			break;
 		}
-		if (isSql) {
-			const response = await api.POST("/databases/{databaseId}/query", {
-				params: { path: { databaseId: target.id } },
-				body: { sql: line, readOnly, limit },
-			});
-			if (!response.response.ok) {
-				console.error(
-					styleText(
-						"red",
-						failureMessage(response.error, response.response.status).message,
-						{ stream: process.stderr },
-					),
-				);
-				rl.prompt();
-				continue;
-			}
-			printQueryResult(response.data as QueryResponse);
-			rl.prompt();
-			continue;
-		}
-		const args = tokenizeArgs(line);
-		if (args.length === 0) {
-			rl.prompt();
-			continue;
-		}
-		const response = await api.POST("/databases/{databaseId}/command", {
+		const response = await api.POST("/databases/{databaseId}/query", {
 			params: { path: { databaseId: target.id } },
-			body: { args, readOnly },
+			body: { sql: line, readOnly, limit },
 		});
 		if (!response.response.ok) {
 			console.error(
@@ -617,7 +426,7 @@ export async function connectDatabase(
 			rl.prompt();
 			continue;
 		}
-		printCommandOutput(response.data as CommandResponse);
+		printQueryResult(response.data as QueryResponse);
 		rl.prompt();
 	}
 }

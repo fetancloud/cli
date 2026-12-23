@@ -372,13 +372,10 @@ db.command("get <id>")
 	.description("Show database details.")
 	.action(getDatabase);
 db.command("create")
-	.description("Create a managed database.")
+	.description("Create a shared Postgres or MySQL database.")
 	.option("--name <name>", "database name")
-	.option("--engine <engine>", "postgres, mysql, valkey, or libsql")
-	.option("--version <version>", "engine version")
+	.option("--engine <engine>", "postgres or mysql")
 	.option("--region <code>", "region id or code")
-	.option("--size <size>", "instance size (nano..2xlarge)", "micro")
-	.option("--storage-mb <mb>", "disk size in MB", "1024")
 	.action(createDatabase);
 db.command("update <id>")
 	.description(
@@ -396,9 +393,8 @@ db.command("credentials <id>")
 	.option("--rotate", "rotate the database password")
 	.action(databaseCredentials);
 db.command("connect <id>")
-	.description("Run queries, commands, or an interactive shell.")
+	.description("Run SQL queries or an interactive SQL shell.")
 	.option("--sql <query>", "execute a SQL query")
-	.option("--cmd <args...>", "execute a Valkey command")
 	.option("--write", "allow write operations")
 	.option("-n, --limit <n>", "maximum SQL rows to return", "100")
 	.action(connectDatabase);

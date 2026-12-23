@@ -723,23 +723,6 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
-	"/databases/catalog": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		/** Get database engine catalog */
-		get: operations["databases.catalog"];
-		put?: never;
-		post?: never;
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
 	"/databases": {
 		parameters: {
 			query?: never;
@@ -767,7 +750,7 @@ export interface paths {
 		};
 		/**
 		 * Get a database
-		 * @description One database with its engine, version, size and status. Connection credentials are not included.
+		 * @description One database with its engine, storage used and status. Connection credentials are not included.
 		 */
 		get: operations["databases.get"];
 		put?: never;
@@ -877,23 +860,6 @@ export interface paths {
 		put?: never;
 		/** Run a SQL query */
 		post: operations["databases.data.query"];
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/databases/{databaseId}/command": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get?: never;
-		put?: never;
-		/** Run a Valkey command */
-		post: operations["databases.data.command"];
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -17613,47 +17579,14 @@ export interface operations {
 			};
 		};
 	};
-	"databases.catalog": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description Success */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": unknown;
-				};
-			};
-			/** @description Error */
-			default: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": {
-						code: string;
-						message: string;
-						issues?: unknown[];
-					};
-				};
-			};
-		};
-	};
 	"databases.list": {
 		parameters: {
 			query?: {
 				limit?: number;
 				cursor?: string;
 				search?: string;
-				engine?: "postgres" | "mysql" | "valkey" | "libsql";
-				status?: "provisioning" | "active" | "deleting" | "failed" | "sleeping";
+				engine?: "postgres" | "mysql";
+				status?: "provisioning" | "active" | "deleting" | "failed" | "paused";
 			};
 			header?: never;
 			path?: never;
@@ -17697,24 +17630,8 @@ export interface operations {
 				"application/json": {
 					name: string;
 					/** @enum {string} */
-					engine: "postgres" | "mysql" | "valkey" | "libsql";
-					version: string;
+					engine: "postgres" | "mysql";
 					regionId: string;
-					size:
-						| (
-								| "nano"
-								| "micro"
-								| "small"
-								| "medium"
-								| "large"
-								| "xlarge"
-								| "2xlarge"
-						  )
-						| {
-								vcpu: number;
-								memory_mb: number;
-						  };
-					storageMb: number;
 				};
 			};
 		};
@@ -18092,48 +18009,6 @@ export interface operations {
 					sql: string;
 					readOnly: boolean;
 					limit: number;
-				};
-			};
-		};
-		responses: {
-			/** @description Success */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": unknown;
-				};
-			};
-			/** @description Error */
-			default: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": {
-						code: string;
-						message: string;
-						issues?: unknown[];
-					};
-				};
-			};
-		};
-	};
-	"databases.data.command": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path: {
-				databaseId: string;
-			};
-			cookie?: never;
-		};
-		requestBody: {
-			content: {
-				"application/json": {
-					args: string[];
-					readOnly: boolean;
 				};
 			};
 		};
