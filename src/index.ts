@@ -36,7 +36,6 @@ import {
 	createDatabase,
 	createDatabaseBackup,
 	databaseCredentials,
-	databaseMetrics,
 	getDatabase,
 	listDatabaseBackups,
 	listDatabases,
@@ -402,10 +401,6 @@ db.command("resize <id>")
 	.option("--performance-schema", "enable MySQL performance_schema")
 	.option("--no-performance-schema", "disable MySQL performance_schema")
 	.action(resizeDatabase);
-db.command("metrics <id>")
-	.description("Show CPU, memory, and disk usage for a database.")
-	.option("--range <range>", "1h, 24h, 7d, or 30d", "24h")
-	.action(databaseMetrics);
 db.command("rm <id>").description("Delete a database.").action(removeDatabase);
 db.command("credentials <id>")
 	.description("Show or rotate database connection credentials.")
