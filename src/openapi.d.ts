@@ -18374,8 +18374,13 @@ export interface operations {
 		requestBody: {
 			content: {
 				"application/json": {
-					file: string;
-					content: string;
+					records: {
+						type: string;
+						name: string;
+						content: string;
+						ttl?: number;
+						priority?: number;
+					}[];
 				};
 			};
 		};

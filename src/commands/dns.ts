@@ -1,5 +1,4 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { basename } from "node:path";
 import { type Api, listAllPages, type Page, send, teamContext } from "#/api";
 import {
 	CliError,
@@ -9,6 +8,7 @@ import {
 	printJson,
 	printTable,
 } from "#/cli";
+import { parseZoneFile } from "#/zone";
 
 type DomainZone = {
 	id: string;
@@ -55,11 +55,6 @@ type DnsRecordList = {
 	perPage: number;
 	totalCount: number;
 	totalPages: number;
-};
-
-type DnsImportResult = {
-	recs_added: number;
-	total_records_parsed: number;
 };
 
 const ZONE_STATUSES = [
@@ -346,26 +341,25 @@ export async function importDnsRecords(domain: string, file: string) {
 	const content = await readFile(file, "utf8").catch(() => {
 		throw new CliError(`Couldn't read ${file}.`);
 	});
-	if (!content.trim()) {
-		throw new CliError(`${file} is empty.`);
+	const { records, skipped } = parseZoneFile(content, domain);
+	for (const line of skipped) {
+		note(`Skipped line ${line.line}: ${line.reason}.`);
+	}
+	if (records.length === 0) {
+		throw new CliError(`${file} has no records to import.`);
 	}
 	const { api } = await teamContext();
-	const result = await send<DnsImportResult>(
+	const result = await send<{ added: number }>(
 		api.POST("/domains/{name}/dns/import", {
 			params: { path: { name: domain } },
-			body: {
-				file: basename(file),
-				content,
-			},
+			body: { records },
 		}),
 	);
 	if (isJson()) {
-		printJson(result);
+		printJson({ ...result, skipped });
 		return;
 	}
-	console.log(
-		`Imported ${result.recs_added} of ${result.total_records_parsed} parsed record(s) into ${domain}.`,
-	);
+	console.log(`Imported ${result.added} record(s) into ${domain}.`);
 }
 
 export async function exportDnsRecords(domain: string, file?: string) {
