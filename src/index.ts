@@ -719,7 +719,7 @@ dnsRecords
 	.requiredOption("--type <type>", "record type (A, AAAA, CNAME, TXT, MX, ...)")
 	.requiredOption("--name <name>", "record name")
 	.requiredOption("--content <content>", "record value")
-	.option("--ttl <seconds>", "TTL in seconds (1..86400)")
+	.option("--ttl <seconds>", "TTL in seconds (60..604800)")
 	.option("--priority <n>", "priority (0..65535)")
 	.action(addDnsRecord);
 dnsRecords

@@ -270,9 +270,9 @@ export async function addDnsRecord(
 	const ttl = options.ttl === undefined ? undefined : Number(options.ttl);
 	if (
 		ttl !== undefined &&
-		(!Number.isInteger(ttl) || ttl < 1 || ttl > 86_400)
+		(!Number.isInteger(ttl) || ttl < 60 || ttl > 604_800)
 	) {
-		throw new CliError("--ttl must be an integer between 1 and 86400.");
+		throw new CliError("--ttl must be between 60 and 604800 seconds.");
 	}
 	const priority =
 		options.priority === undefined ? undefined : Number(options.priority);
