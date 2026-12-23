@@ -18244,9 +18244,7 @@ export interface operations {
 						name: string;
 						content: string;
 						ttl?: number;
-						proxied?: boolean;
 						priority?: number;
-						comment?: string;
 					};
 				};
 			};
@@ -18330,9 +18328,7 @@ export interface operations {
 						name: string;
 						content: string;
 						ttl?: number;
-						proxied?: boolean;
 						priority?: number;
-						comment?: string;
 					};
 				};
 			};

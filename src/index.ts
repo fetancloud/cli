@@ -720,9 +720,7 @@ dnsRecords
 	.requiredOption("--name <name>", "record name")
 	.requiredOption("--content <content>", "record value")
 	.option("--ttl <seconds>", "TTL in seconds (1..86400)")
-	.option("--proxied", "proxy traffic through the edge")
 	.option("--priority <n>", "priority (0..65535)")
-	.option("--comment <text>", "record comment")
 	.action(addDnsRecord);
 dnsRecords
 	.command("rm <domain> <id>")

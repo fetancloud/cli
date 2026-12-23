@@ -15,7 +15,6 @@ type DomainZone = {
 	team_id: string;
 	name: string;
 	source: "registered" | "external" | "transfer";
-	cloudflare_zone_id: string | null;
 	zone_status: "pending" | "active" | "moved";
 	nameservers: string[];
 	dnssec: "off" | "pending" | "active";
@@ -41,12 +40,8 @@ type DnsRecord = {
 	name: string;
 	type: string;
 	content: string;
-	proxied?: boolean;
 	ttl: number;
-	priority?: number | null;
-	comment?: string | null;
-	created_on?: string;
-	modified_on?: string;
+	priority: number | null;
 };
 
 type DnsRecordList = {
@@ -245,17 +240,14 @@ export async function listDnsRecords(
 		return;
 	}
 	printTable(
-		["ID", "TYPE", "NAME", "CONTENT", "TTL", "PROXIED", "PRIORITY"],
+		["ID", "TYPE", "NAME", "CONTENT", "TTL", "PRIORITY"],
 		records.map((record) => [
 			record.id,
 			record.type,
 			record.name,
 			record.content,
 			String(record.ttl),
-			record.proxied ? "yes" : "no",
-			record.priority !== undefined && record.priority !== null
-				? String(record.priority)
-				: "-",
+			record.priority === null ? "-" : String(record.priority),
 		]),
 	);
 	if (pageResponse && pageResponse.totalPages > 1) {
@@ -272,9 +264,7 @@ export async function addDnsRecord(
 		name: string;
 		content: string;
 		ttl?: string;
-		proxied?: boolean;
 		priority?: string;
-		comment?: string;
 	},
 ) {
 	const ttl = options.ttl === undefined ? undefined : Number(options.ttl);
@@ -302,13 +292,7 @@ export async function addDnsRecord(
 					name: options.name,
 					content: options.content,
 					...(ttl !== undefined ? { ttl } : {}),
-					...(options.proxied !== undefined
-						? { proxied: options.proxied }
-						: {}),
 					...(priority !== undefined ? { priority } : {}),
-					...(options.comment !== undefined
-						? { comment: options.comment }
-						: {}),
 				},
 			},
 		}),
