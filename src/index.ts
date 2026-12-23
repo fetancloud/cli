@@ -479,12 +479,12 @@ volumes
 	.description("Create a volume.")
 	.requiredOption("--name <name>", "volume name")
 	.requiredOption("--mount <path>", "mount path inside the container")
-	.requiredOption("--size-mb <mb>", "volume size in MB")
+	.requiredOption("--size <gb>", "volume size in GB")
 	.action(createVolume);
 volumes
 	.command("resize <volumeId>")
 	.description("Resize a volume.")
-	.requiredOption("--size-mb <mb>", "new size in MB")
+	.requiredOption("--size <gb>", "new size in GB")
 	.action(resizeVolume);
 volumes
 	.command("rm <volumeId>")

@@ -70,7 +70,7 @@ export async function listVolumes() {
 		volumes.map((volume) => [
 			volume.id,
 			volume.name,
-			`${volume.size_mb} MB`,
+			`${volume.size_mb / 1024} GB`,
 			volume.mount_path,
 			volume.status,
 			volume.created_at,
@@ -81,9 +81,9 @@ export async function listVolumes() {
 export async function createVolume(options: {
 	name: string;
 	mount: string;
-	sizeMb: string;
+	size: string;
 }) {
-	const sizeMb = parsePositiveInt(options.sizeMb, "--size-mb");
+	const sizeMb = parsePositiveInt(options.size, "--size") * 1024;
 	const { api, applicationId } = await linked();
 	const created = await send<Volume>(
 		api.POST("/applications/{id}/volumes", {
@@ -106,9 +106,9 @@ export async function createVolume(options: {
 
 export async function resizeVolume(
 	volumeIdOrName: string,
-	options: { sizeMb: string },
+	options: { size: string },
 ) {
-	const sizeMb = parsePositiveInt(options.sizeMb, "--size-mb");
+	const sizeMb = parsePositiveInt(options.size, "--size") * 1024;
 	const { api, applicationId } = await linked();
 	const volume = await resolveVolume(api, applicationId, volumeIdOrName);
 	const resized = await send<Volume>(
@@ -121,7 +121,7 @@ export async function resizeVolume(
 		printJson(resized);
 		return;
 	}
-	console.log(`Resized ${volume.name} to ${sizeMb} MB.`);
+	console.log(`Resized ${volume.name} to ${options.size} GB.`);
 }
 
 export async function removeVolume(volumeIdOrName: string) {
