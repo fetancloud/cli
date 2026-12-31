@@ -1,0 +1,130 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Verify tag matches Cargo.toml version
+        run: |
+          version="v$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match Cargo.toml version $version" >&2
+            exit 1
+          fi
+
+  check:
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: [version, check]
+    strategy:
+      matrix:
+        include:
+          # Static musl builds run on every Linux distribution.
+          - { name: linux-x64, target: x86_64-unknown-linux-musl, os: ubuntu-24.04 }
+          - { name: linux-arm64, target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
+          - { name: darwin-x64, target: x86_64-apple-darwin, os: macos-15-intel }
+          - { name: darwin-arm64, target: aarch64-apple-darwin, os: macos-15 }
+          - { name: win32-x64, target: x86_64-pc-windows-msvc, os: windows-latest, ext: .exe }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      BINARY: target/${{ matrix.target }}/release/fetan${{ matrix.ext }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
+      - run: cargo +stable build --release --locked --target ${{ matrix.target }}
+      - name: Smoke-test binary
+        run: |
+          test "v$("$BINARY" --version)" = "$GITHUB_REF_NAME"
+          "$BINARY" --help >/dev/null
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ env.BINARY }}
+          if-no-files-found: error
+
+  publish-npm:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: release/binaries
+      - run: node npm/scripts/stage.mjs release/binaries release/npm
+      # The launcher goes last because it depends on every platform package.
+      # Versions already on npm are skipped so a failed job can be rerun.
+      - name: Publish packages
+        run: |
+          for name in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win32-x64 cli; do
+            dir="./release/npm/$name"
+            spec="$(jq -r '"\(.name)@\(.version)"' "$dir/package.json")"
+            if [ -n "$(npm view "$spec" version 2>/dev/null)" ]; then
+              echo "$spec is already published"
+              continue
+            fi
+            npm publish "$dir" --provenance --access public
+          done
+
+  publish-crate:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        id: auth
+      - run: cargo publish --locked
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+
+  # Runs last because `fetan upgrade` reads the latest GitHub release.
+  github-release:
+    needs: [publish-npm, publish-crate]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: release/binaries
+      - name: Package archives
+        run: |
+          mkdir -p release/artifacts
+          chmod +x release/binaries/*/fetan
+          for name in linux-x64 linux-arm64 darwin-x64 darwin-arm64; do
+            tar -czf "release/artifacts/fetan-$name.tar.gz" -C "release/binaries/$name" fetan
+          done
+          # The installer and older CLIs ask for a separate musl archive on Alpine.
+          for arch in x64 arm64; do
+            cp "release/artifacts/fetan-linux-$arch.tar.gz" "release/artifacts/fetan-linux-$arch-musl.tar.gz"
+          done
+          zip -j release/artifacts/fetan-windows-x64.zip release/binaries/win32-x64/fetan.exe
+          cd release/artifacts && sha256sum fetan-* > SHA256SUMS.txt
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" release/artifacts/* --generate-notes
