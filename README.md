@@ -4,12 +4,6 @@ The Fetan CLI lets you interact with Fetan Cloud from your terminal.
 
 ## Install
 
-Cargo (Rust `>=1.89`):
-
-```sh
-cargo install fetan --locked
-```
-
 macOS / Linux:
 
 ```sh
@@ -26,6 +20,12 @@ npm (Node `>=22.13`):
 
 ```sh
 npm install -g @fetan/cli
+```
+
+Cargo (Rust `>=1.89`):
+
+```sh
+cargo install fetan
 ```
 
 ## Usage

@@ -1,1 +1,3 @@
 * text=auto eol=lf
+npm/** linguist-detectable=false
+justfile linguist-detectable=false
