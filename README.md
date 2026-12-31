@@ -22,6 +22,12 @@ npm (Node `>=22.13`):
 npm install -g @fetan/cli
 ```
 
+Cargo (Rust `>=1.89`):
+
+```sh
+cargo install fetan --locked
+```
+
 ## Usage
 
 ```sh
