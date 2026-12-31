@@ -38,7 +38,7 @@ if (!binariesDir || !outDir) {
 
 const crate = readCrate();
 const shared = {
-	version: crate.version,
+	name: "@fetan/cli",
 	license: crate.license,
 	homepage: crate.homepage,
 	repository: { type: "git", url: `git+${crate.repository}.git` },
@@ -54,9 +54,9 @@ for (const { os, cpu } of TARGETS) {
 	// Workflow artifacts lose the executable bit.
 	chmodSync(join(dir, "bin", binary), 0o755);
 	writePackage(dir, {
-		name: `@fetan/cli-${target}`,
-		description: `Fetan CLI binary for ${target}.`,
 		...shared,
+		version: `${crate.version}-${target}`,
+		description: `Fetan CLI binary for ${target}.`,
 		os: [os],
 		cpu: [cpu],
 		files: ["bin"],
@@ -70,15 +70,18 @@ for (const file of ["README.md", "LICENSE"]) {
 	cpSync(join(root, file), join(dir, file));
 }
 writePackage(dir, {
-	name: "@fetan/cli",
+	...shared,
+	version: crate.version,
 	description: crate.description,
 	keywords: crate.keywords,
-	...shared,
 	type: "module",
 	bin: { fetan: "bin/fetan.mjs" },
 	files: ["bin"],
 	engines: { node: ">=22.13" },
 	optionalDependencies: Object.fromEntries(
-		TARGETS.map(({ os, cpu }) => [`@fetan/cli-${os}-${cpu}`, crate.version]),
+		TARGETS.map(({ os, cpu }) => [
+			`@fetan/cli-${os}-${cpu}`,
+			`npm:@fetan/cli@${crate.version}-${os}-${cpu}`,
+		]),
 	),
 });

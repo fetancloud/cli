@@ -84,7 +84,7 @@ jobs:
         with:
           path: release/binaries
       - run: node npm/scripts/stage.mjs release/binaries release/npm
-      # The launcher goes last because it depends on every platform package.
+      # The launcher goes last because it depends on every platform version.
       # Versions already on npm are skipped so a failed job can be rerun.
       - name: Publish packages
         run: |
@@ -95,7 +95,10 @@ jobs:
               echo "$spec is already published"
               continue
             fi
-            npm publish "$dir" --provenance --access public
+            # Only the launcher may be `latest`, which plain installs use.
+            tag="$name"
+            if [ "$name" = cli ]; then tag=latest; fi
+            npm publish "$dir" --provenance --tag "$tag"
           done
 
   publish-crate:
