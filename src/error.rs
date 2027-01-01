@@ -32,6 +32,8 @@ pub enum CliError {
     NotFound(String),
     #[error("Couldn't reach Fetan. Check your connection.")]
     Unreachable,
+    #[error("The request to Fetan timed out.")]
+    Timeout,
     #[error("{0}")]
     DeploymentFailed(String),
 }
@@ -47,6 +49,7 @@ impl CliError {
             Self::InputRequired(_) => "input_required",
             Self::NotFound(_) => "not_found",
             Self::Unreachable => "unreachable",
+            Self::Timeout => "timeout",
             Self::DeploymentFailed(_) => "deployment_failed",
         }
     }
@@ -93,20 +96,35 @@ pub struct DeploymentContext {
     pub stage: &'static str,
 }
 
+pub fn transient_gateway_error(err: &anyhow::Error) -> bool {
+    matches!(
+        err.downcast_ref::<ApiError>().map(|error| error.status),
+        Some(
+            StatusCode::BAD_GATEWAY | StatusCode::SERVICE_UNAVAILABLE | StatusCode::GATEWAY_TIMEOUT
+        )
+    )
+}
+
 pub fn to_json(err: &anyhow::Error) -> Value {
     let code = if let Some(err) = err.downcast_ref::<CliError>() {
         err.code()
-    } else if let Some(err) = err.downcast_ref::<ApiError>() {
-        err.code.as_deref().unwrap_or("api_error")
+    } else if let Some(api) = err.downcast_ref::<ApiError>() {
+        api.code
+            .as_deref()
+            .unwrap_or(if transient_gateway_error(err) {
+                "gateway_error"
+            } else {
+                "api_error"
+            })
     } else {
         "error"
     };
     let mut error = json!({ "code": code, "message": format!("{err:#}") });
-    if let Some(reason) = err
-        .downcast_ref::<ApiError>()
-        .and_then(|err| err.reason.as_deref())
-    {
-        error["reason"] = reason.into();
+    if let Some(api) = err.downcast_ref::<ApiError>() {
+        error["status"] = api.status.as_u16().into();
+        if let Some(reason) = &api.reason {
+            error["reason"] = reason.as_str().into();
+        }
     }
     if let Some(deployment) = err.downcast_ref::<DeploymentContext>() {
         error["deploymentId"] = deployment.id.clone().into();

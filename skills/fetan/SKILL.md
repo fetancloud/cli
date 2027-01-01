@@ -65,6 +65,10 @@ Keep secrets out of your output, the code and Git. Many commands print them, inc
 
 If the user isn't signed in (`not_signed_in` or `session_expired`), run `fetan login` in the background and give them the link and code it prints. They approve it in their browser. In CI, set `FETAN_TOKEN` and `FETAN_TEAM_ID` instead.
 
+## Git deployments
+
+Run `fetan integrations ls --json` to find accounts shared with the team. Use `fetan integrations repos --installation <id> --json` and `fetan integrations branches --installation <id> --repository <owner/repo> --json` to check the source. Switch with `fetan apps source <app> --git <owner/repo> --installation <id> --branch main --root / --json`. Add `--no-deploy` to save without deploying immediately. Check `application.last_skipped_push` in `fetan apps status --json` if a push didn't deploy.
+
 ## What needs the console
 
-Send the user to https://console.fetan.cloud to connect a Git repository, link a database to an app, set health checks or a pre-deploy command, make a bucket public, buy a domain, or change the plan and spend limits.
+Send the user to https://console.fetan.cloud to install a Git provider, set health checks or a pre-deploy command, make a bucket public, buy a domain, or change the plan and spend limits.

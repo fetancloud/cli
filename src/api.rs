@@ -77,6 +77,15 @@ pub struct ApplicationConfig {
     #[serde(rename = "type")]
     pub kind: String,
     pub source: Value,
+    pub last_skipped_push: Option<SkippedPush>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SkippedPush {
+    pub branch: String,
+    pub sha: String,
+    pub received_at: String,
+    pub reason: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -247,7 +256,10 @@ impl ApiClient {
 
     async fn send(&self, request: RequestBuilder) -> Result<Response> {
         let response = request.send().await.map_err(|err| -> anyhow::Error {
-            if err.is_connect() || err.is_timeout() {
+            if err.is_timeout() {
+                return CliError::Timeout.into();
+            }
+            if err.is_connect() || err.is_request() {
                 return CliError::Unreachable.into();
             }
             err.into()
