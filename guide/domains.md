@@ -2,6 +2,20 @@
 
 Every service already has a `*.fetan.app` URL. The `domains` commands put your own hostname on an app. The `dns` commands edit the records of a domain whose DNS is hosted at Fetan.
 
+## Choose a Fetan hostname
+
+By default, a service URL uses its name and the last seven characters of the app ID. Use the returned URL. Choose the name with `fetan init --name portal --subdomain my-portal` or change it later.
+
+```sh
+fetan domains rename my-portal
+fetan domains add --subdomain my-portal-alt
+fetan domains ls --json
+```
+
+Deleted apps reserve their hostnames for seven days. To move a reserved name to another app in the same team, run `fetan domains rename my-portal --reclaim` on the new app. The deleted app gets a different URL if restored.
+
+Keep session cookies host-only. Omit the Domain attribute and use a cookie like `__Host-session` with Secure, HttpOnly and Path=/. Other teams use sibling hosts on fetan.app. Never share cookies across that parent domain or allow every sibling as a trusted origin.
+
 ## Put a hostname on an app
 
 This needs a paid plan.

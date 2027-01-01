@@ -28,7 +28,19 @@ fetan deploy --wait --json
 
 `fetan init` links the directory and doesn't wait for the deployment. Use `fetan link --app <app>` for an app that already exists. Volumes need a paid plan and limit the app to one instance.
 
-In a monorepo, link each app's own directory. `--dir <path>` uploads another one.
+For services, use the returned `url` rather than guessing the hostname. Pass `--subdomain my-portal` to pick one. Workers have no URL. With `--no-deploy`, `deploymentId` is null.
+
+## Monorepos
+
+Run these from the repository root to share the build context. Each app keeps its Dockerfile target for later deployments.
+
+```sh
+fetan apps create --name portal --dockerfile Dockerfile --target web --json
+fetan apps create --name backend --dockerfile Dockerfile --target api --connect main --json
+fetan deploy --app backend --dir . --wait --json
+```
+
+Use `apps create` for multiple apps in one directory. It leaves the directory link unchanged. Use a separate `--app` per deployment.
 
 ## Release a change
 
@@ -37,6 +49,8 @@ fetan deploy --wait --json      # returns once an instance runs
 fetan deploy --detach --json    # returns a deployment id at once
 fetan deployments get <id> --json
 ```
+
+If a gateway error interrupts submission, check `fetan deployments ls --json` before starting another release. For a known deployment ID, use `fetan deployments get <id> --json`. The CLI retries temporary gateway errors only when reading status.
 
 For an app connected to Git, `fetan deploy` builds the pushed commit, not local changes. If a deployment fails, the previous version keeps running.
 
