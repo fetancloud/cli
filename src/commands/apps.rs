@@ -26,7 +26,7 @@ pub enum Command {
         id: Option<String>,
     },
     /// Create a new application
-    Create(CreateArgs),
+    Create(Box<CreateArgs>),
     /// Pause an application
     Pause {
         /// Application id or name
@@ -131,7 +131,7 @@ impl Command {
             Self::Status { id } => status(ctx, id).await,
             Self::Create(args) => {
                 let api = ctx.team().await?;
-                let created = create(ctx, &api, args).await?;
+                let created = create(ctx, &api, *args).await?;
                 let mut text = format!("Created {} ({}).", created.name, created.id);
                 if let Some(url) = &created.url {
                     text.push_str(&format!(" {url}"));
