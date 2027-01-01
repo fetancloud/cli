@@ -10,7 +10,7 @@ use crate::api::{
     ApiClient, Application, ApplicationConfig, Hostnames, Named, Page, PresignedUpload, pick_region,
 };
 use crate::archive::create_archive;
-use crate::commands::SIZES;
+use crate::commands::{SIZES, connections};
 use crate::context::Context;
 use crate::output::{format_bytes, or_dash, print_fields, print_table};
 use crate::prompt;
@@ -68,6 +68,9 @@ pub struct CreateArgs {
     /// Choose the public name under fetan.app
     #[arg(long)]
     subdomain: Option<String>,
+    /// Connect a database as DATABASE_URL before the first deployment
+    #[arg(long, value_name = "DATABASE")]
+    connect: Option<String>,
     /// Region id or code
     #[arg(long)]
     region: Option<String>,
@@ -270,6 +273,12 @@ pub async fn create(ctx: &Context, api: &ApiClient, args: CreateArgs) -> Result<
     let command = shell_words::split(&args.command.unwrap_or_default())
         .context("--command has an unclosed quote")?;
     let region = pick_region(api, args.region.as_deref()).await?;
+    let connections = match args.connect {
+        Some(database) => vec![
+            json!({"targetId": connections::resolve(api, &database, false).await?, "prefix":"DATABASE"}),
+        ],
+        None => Vec::new(),
+    };
     let source = match args.image {
         Some(image) => image_source(&image),
         None => json!({
@@ -300,6 +309,7 @@ pub async fn create(ctx: &Context, api: &ApiClient, args: CreateArgs) -> Result<
         "name": name,
         "type": args.kind,
         "source": source,
+        "connections": connections,
         "workload": {
             "size": args.size,
             "spec": {
