@@ -51,6 +51,7 @@ fetan storage <cmd>               # buckets, keys, ls, cp, rm
 fetan ai <cmd>                    # models, keys, logs, log
 fetan pulse <cmd>                 # ls, get, create, rm, secret, rotate-key, send, debug
 fetan dns <cmd>                   # zones, records
+fetan tokens <cmd>                # create, ls, revoke organization API tokens
 fetan open                        # open the application in the browser
 fetan guide [topic]               # show how to use Fetan, for coding agents
 fetan upgrade                     # update the CLI to the latest version

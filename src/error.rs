@@ -14,6 +14,10 @@ pub enum CliError {
     NotSignedIn,
     #[error("Your session expired. Run `fetan login`.")]
     SessionExpired,
+    #[error(
+        "Your session is too old for this action. Run `fetan login` to sign in again, or update FETAN_TOKEN, then retry."
+    )]
+    ReauthRequired,
     #[error("This directory isn't linked to an application. Run `fetan link`.")]
     NotLinked,
     #[error("Pass --yes to confirm in non-interactive mode.")]
@@ -33,6 +37,7 @@ impl CliError {
         match self {
             Self::NotSignedIn => "not_signed_in",
             Self::SessionExpired => "session_expired",
+            Self::ReauthRequired => "reauth_required",
             Self::NotLinked => "not_linked",
             Self::ConfirmationRequired => "confirmation_required",
             Self::InputRequired(_) => "input_required",
@@ -51,6 +56,8 @@ pub struct ApiError {
     pub message: String,
     /// Lowercase code, such as `forbidden` or `authorization_pending`.
     pub code: Option<String>,
+    /// A more specific reason from the server, such as `SESSION_NOT_FRESH`.
+    pub reason: Option<String>,
 }
 
 impl ApiError {
@@ -70,6 +77,7 @@ impl ApiError {
                 .as_str()
                 .or(body["error"].as_str())
                 .map(str::to_ascii_lowercase),
+            reason: body["reason"]["type"].as_str().map(str::to_owned),
         }
     }
 }
@@ -90,6 +98,12 @@ pub fn to_json(err: &anyhow::Error) -> Value {
         "error"
     };
     let mut error = json!({ "code": code, "message": format!("{err:#}") });
+    if let Some(reason) = err
+        .downcast_ref::<ApiError>()
+        .and_then(|err| err.reason.as_deref())
+    {
+        error["reason"] = reason.into();
+    }
     if let Some(deployment) = err.downcast_ref::<DeploymentContext>() {
         error["deploymentId"] = deployment.id.clone().into();
         error["stage"] = deployment.stage.into();

@@ -378,6 +378,14 @@ mod tests {
             "/v1/forbidden" => {
                 Reply::json(403, json!({ "code": "FORBIDDEN", "message": "No access" }))
             }
+            "/v1/stale" => Reply::json(
+                403,
+                json!({
+                    "code": "FORBIDDEN",
+                    "message": "Your session is too old.",
+                    "reason": { "type": "SESSION_NOT_FRESH" },
+                }),
+            ),
             _ => Reply::new(502, "<html>"),
         })
         .await;
@@ -401,6 +409,11 @@ mod tests {
 
         let err = api.get::<Value>(&["forbidden"], ()).await.unwrap_err();
         assert_eq!(to_json(&err)["error"]["code"], "forbidden");
+
+        let err = api.get::<Value>(&["stale"], ()).await.unwrap_err();
+        let err: ApiError = err.downcast().unwrap();
+        assert_eq!(err.code.as_deref(), Some("forbidden"));
+        assert_eq!(err.reason.as_deref(), Some("SESSION_NOT_FRESH"));
 
         let err = api.get::<Value>(&["broken"], ()).await.unwrap_err();
         assert_eq!(err.to_string(), "Request failed with status 502.");
