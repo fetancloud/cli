@@ -64,6 +64,18 @@ fetan deploy --image <image> --wait --json
 
 The first command uploads a local Docker image, creates the repository if needed and prints the full image name for the other two. Use a new tag for every version instead of `latest`, so a rollback means something.
 
+## Switch source
+
+Move an existing app to an image or a directory upload instead of recreating it. Build settings carry over unless you pass new ones. Each command starts a deployment unless you add `--no-deploy`.
+
+```sh
+fetan apps source my-app --image <image> --json
+fetan apps source my-app --dir . --json
+fetan apps source my-app --dockerfile Dockerfile --target web --json
+```
+
+Leaving Git turns previews off. Connecting a Git repository needs the console.
+
 ## Run and resize
 
 ```sh
