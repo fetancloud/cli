@@ -111,7 +111,7 @@ impl Context {
         if app.starts_with("app_") {
             return Ok(AppScope { api, id: app });
         }
-        let apps = api.get_all(&["applications"], ()).await?;
+        let apps = api.get_all(&["applications"], [("search", &app)]).await?;
         let Named { id, .. } = find("Application", &apps, &app)?;
         Ok(AppScope { api, id })
     }

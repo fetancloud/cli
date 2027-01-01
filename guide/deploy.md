@@ -3,7 +3,7 @@
 ## Before the first deployment
 
 - **Type.** A `service` has a URL. A `worker` doesn't. This can't change later, so a project with both needs two apps.
-- **Source.** The CLI uploads a directory or runs a container image. Connecting a Git repository happens in the console, and then every push deploys.
+- **Source.** Create from a directory or container image. Once a Git account is connected in the console, switch an existing app to a repository with `fetan apps source my-app --git acme/shop`.
 - **Build.** Fetan detects most languages. Pass `--dockerfile <path>` if the project has a Dockerfile it relies on.
 - **Port.** The server must listen on `0.0.0.0`, not `localhost`. Fetan finds the port itself, or pass `--port`.
 - **Files.** Whatever the app writes to disk is gone after the next deployment. Use a bucket for uploads, or a volume if the app needs real files.
@@ -66,7 +66,7 @@ The first command uploads a local Docker image, creates the repository if needed
 
 ## Switch source
 
-Move an existing app to an image or a directory upload instead of recreating it. Build settings carry over unless you pass new ones. Each command starts a deployment unless you add `--no-deploy`.
+Switch an existing app between Git, an image and an upload. Build settings carry over unless you pass new ones. Each command starts a deployment unless you add `--no-deploy`.
 
 ```sh
 fetan apps source my-app --image <image> --json
@@ -74,7 +74,18 @@ fetan apps source my-app --dir . --json
 fetan apps source my-app --dockerfile Dockerfile --target web --json
 ```
 
-Leaving Git turns previews off. Connecting a Git repository needs the console.
+Leaving Git turns previews off. To use Git, connect the account in the console once and share it with the team. Find the installation ID with the first command.
+
+```sh
+fetan integrations ls --json
+fetan integrations repos --installation inst_123 --search shop --json
+fetan integrations branches --installation inst_123 --repository acme/shop --json
+fetan apps source my-app --git acme/shop --branch main --root / --target backend --json
+```
+
+The CLI checks repository and branch access before saving. If several accounts could match, add `--installation inst_123`. A new repository uses its default branch unless you pass `--branch`. Use `--root /` for the repository root. A target uses the configured Dockerfile or `Dockerfile` if there isn't one.
+
+Switching from an upload or image enables automatic deployments. Switching between Git repositories keeps auto-deploy and watch paths. Check them after the switch. `--no-deploy` skips only the initial deployment.
 
 ## Run and resize
 

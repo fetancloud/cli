@@ -10,6 +10,7 @@ mod dns;
 mod domains;
 mod env;
 mod guide;
+mod integrations;
 mod link;
 mod logs;
 mod open;
@@ -81,6 +82,9 @@ pub enum Command {
     /// Manage applications
     #[command(subcommand)]
     Apps(apps::Command),
+    /// Find Git accounts, repositories and branches
+    #[command(subcommand)]
+    Integrations(integrations::Command),
     /// Manage deployments
     #[command(subcommand)]
     Deployments(deployments::Command),
@@ -139,6 +143,7 @@ impl Command {
             Self::Ssh(args) => ssh::ssh(ctx, args).await,
             Self::Run(args) => run::run(ctx, args).await,
             Self::Push(args) => push::push(ctx, args).await,
+            Self::Integrations(command) => command.run(ctx).await,
             Self::Apps(command) => command.run(ctx).await,
             Self::Deployments(command) => command.run(ctx).await,
             Self::Env(command) => command.run(ctx).await,
@@ -370,6 +375,128 @@ mod tests {
         }
         let body: Value = serde_json::from_slice(&server.requests()[1].body).unwrap();
         assert_eq!(body, json!({"targetId":"db_1","prefix":"DATABASE"}));
+    }
+
+    #[tokio::test]
+    async fn switches_five_services_to_the_org_repository() {
+        let server = TestServer::start(|req| {
+            assert_eq!(req.headers["fetan-team"], "team_1");
+            match (req.method.as_str(),req.target.as_str()) {
+                ("GET","/v1/git/installations") => Reply::json(200,json!([
+                    {"id":"inst_person","provider":"github","account_type":"user","account_login":"alice"},
+                    {"id":"inst_org","provider":"github","account_type":"organization","account_login":"acme"}
+                ])),
+                ("GET", "/v1/git/installations/inst_org/repositories") => Reply::json(200, json!([])),
+                ("GET", "/v1/git/installations/inst_org/repositories?search=acme%2Fmissing") => Reply::json(200, json!([])),
+                ("GET","/v1/git/installations/inst_org/repositories?search=acme%2Fshop") => Reply::json(200,json!([
+                    {"full_name":"acme/shop","private":true,"default_branch":"main"}
+                ])),
+                ("GET","/v1/git/installations/inst_org/branches?repository=acme%2Fshop") => Reply::json(200,json!([
+                    {"name":"main","default":true},{"name":"release","default":false}
+                ])),
+                ("GET", path) if path.starts_with("/v1/applications?search=") => {
+                    let name = path.split_once('=').unwrap().1.split('&').next().unwrap();
+                    Reply::json(200,json!({"items":[{"id":format!("app_{name}"),"name":name}]}))
+                },
+                ("GET", path) if path.starts_with("/v1/applications/app_") => {
+                    let id = path.rsplit('/').next().unwrap();
+                    Reply::json(200,json!({
+                        "id":id,"name":id,"region_id":"reg_1","status":"active","workloads":[],
+                        "application":{"type":"service","source":{"type":"archive","root_dir":"old","object":"archive.zip",
+                            "build":{"command":"make","builder":{"type":"dockerfile","path":"deploy/Dockerfile"}}}}
+                    }))
+                },
+                ("PATCH",path) if path.starts_with("/v1/applications/app_") => Reply::json(200,json!({"deploymentId":null})),
+                _=>panic!("unexpected {}",req.target),
+            }
+        }).await;
+        let dir = tempfile::tempdir().unwrap();
+        for command in [
+            "integrations ls --json",
+            "integrations repos --installation inst_org --json",
+            "integrations repos --installation inst_org --search acme/shop --json",
+            "integrations branches --installation inst_org --repository acme/shop --json",
+        ] {
+            run(&server, dir.path(), command).await.unwrap();
+        }
+        let services = ["backend", "web", "worker", "cron", "mail"];
+        for name in services {
+            run(&server,dir.path(),&format!("apps source {name} --git acme/shop --root / --target {name} --branch release --json")).await.unwrap();
+        }
+        let err = run(
+            &server,
+            dir.path(),
+            "apps source backend --git acme/shop --installation inst_org --branch missing --json",
+        )
+        .await
+        .unwrap_err();
+        assert!(err.to_string().contains("Branch missing"));
+        let err = run(
+            &server,
+            dir.path(),
+            "apps source backend --git acme/missing --json",
+        )
+        .await
+        .unwrap_err();
+        assert!(err.to_string().contains("Repository acme/missing"));
+        let requests = server.requests();
+        let writes: Vec<_> = requests.iter().filter(|req| req.method != "GET").collect();
+        assert_eq!(writes.len(), services.len());
+        for (req, name) in writes.iter().zip(services) {
+            assert_eq!(req.method, "PATCH");
+            assert_eq!(req.target, format!("/v1/applications/app_{name}"));
+            let body: Value = serde_json::from_slice(&req.body).unwrap();
+            assert_eq!(
+                body,
+                json!({"deploy":true,"source":{
+                    "type":"git","installation_id":"inst_org","provider":"github","repository":"acme/shop",
+                    "branch":"release","auto_deploy":true,"watch_paths":[],"root_dir":"",
+                    "build":{"command":"make","builder":{"type":"dockerfile","path":"deploy/Dockerfile","target":name}}
+                }})
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn git_source_requires_an_unambiguous_account_and_keeps_watch_settings() {
+        let server = TestServer::start(|req| match req.target.as_str() {
+            "/v1/applications/app_1" if req.method == "GET" => Reply::json(200,json!({
+                "id":"app_1","name":"api","region_id":"reg_1","status":"active","workloads":[],
+                "application":{"type":"service","source":{
+                    "type":"git","provider":"github","installation_id":"inst_1","repository":"acme/shop",
+                    "branch":"stable","auto_deploy":false,"watch_paths":["src/**"],"root_dir":"api",
+                    "build":{"command":"","builder":{"type":"fetanbuild"}}
+                }}
+            })),
+            "/v1/git/installations" => Reply::json(200,json!([
+                {"id":"inst_1","provider":"github","account_type":"organization","account_login":"acme"},
+                {"id":"inst_2","provider":"gitlab","account_type":"user","account_login":"alice"}
+            ])),
+            "/v1/git/installations/inst_1/repositories?search=acme%2Fshop" => Reply::json(200,json!([
+                {"full_name":"acme/shop","private":true,"default_branch":"main"}
+            ])),
+            "/v1/git/installations/inst_1/branches?repository=acme%2Fshop" => Reply::json(200,json!([
+                {"name":"stable","default":false}
+            ])),
+            "/v1/applications/app_1" if req.method == "PATCH" => Reply::json(200,json!({"deploymentId":null})),
+            _ => panic!("unexpected {}",req.target),
+        }).await;
+        let dir = tempfile::tempdir().unwrap();
+        let cmd = "apps source app_1 --git acme/shop --target web --no-deploy --json";
+        let err = run(&server, dir.path(), cmd).await.unwrap_err();
+        assert!(err.to_string().contains("--installation"));
+        assert_eq!(server.requests().len(), 2);
+        run(&server, dir.path(), &format!("{cmd} --installation inst_1"))
+            .await
+            .unwrap();
+        let requests = server.requests();
+        let body: Value = serde_json::from_slice(&requests.last().unwrap().body).unwrap();
+        assert_eq!(body["deploy"], false);
+        assert_eq!(body["source"]["auto_deploy"], false);
+        assert_eq!(body["source"]["watch_paths"], json!(["src/**"]));
+        assert_eq!(body["source"]["branch"], "stable");
+        assert_eq!(body["source"]["root_dir"], "api");
+        assert_eq!(body["source"]["build"]["builder"]["path"], "Dockerfile");
     }
 
     #[tokio::test]
