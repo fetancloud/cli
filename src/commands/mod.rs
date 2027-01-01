@@ -306,6 +306,55 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn transient_gateway_errors_only_retry_status_reads() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        for fail_start in [true, false] {
+            let first = AtomicBool::new(true);
+            let server = TestServer::start(move |req| match req.target.as_str() {
+                "/v1/applications/app_1" => Reply::json(
+                    200,
+                    json!({
+                        "id":"app_1","name":"demo","region_id":"reg_1","status":"active",
+                        "application":{"type":"service","source":{"type":"image"}},"workloads":[]
+                    }),
+                ),
+                "/v1/applications/app_1/deployments" if fail_start => Reply::new(502, ""),
+                "/v1/applications/app_1/deployments" => Reply::json(200, json!({"id":"dep_1"})),
+                "/v1/deployments/dep_1" if first.swap(false, Ordering::Relaxed) => {
+                    Reply::new(502, "")
+                }
+                "/v1/deployments/dep_1" => Reply::json(
+                    200,
+                    json!({"id":"dep_1","status":"failed","error":"Build failed"}),
+                ),
+                path => panic!("unexpected request {path}"),
+            })
+            .await;
+            let dir = tempfile::tempdir().unwrap();
+            let error = run(&server, dir.path(), "deploy --app app_1 --json")
+                .await
+                .unwrap_err();
+            let requests = server.requests();
+            assert_eq!(requests.iter().filter(|r| r.method == "POST").count(), 1);
+            if fail_start {
+                assert_eq!(requests.len(), 2);
+                assert!(error.to_string().contains("deployments ls"));
+            } else {
+                assert_eq!(requests.len(), 4);
+                let output = crate::error::to_json(&error);
+                assert_eq!(output["error"]["deploymentId"], "dep_1");
+                assert_eq!(output["error"]["code"], "deployment_failed");
+                assert!(
+                    output["error"]["message"]
+                        .as_str()
+                        .unwrap()
+                        .contains("Build failed")
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn copies_files_without_sending_credentials_to_the_storage_server() {
         let server = TestServer::start(|request| {
             let origin = format!("http://{}", request.headers["host"]);

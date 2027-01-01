@@ -47,6 +47,7 @@ impl CliError {
 #[derive(Debug, Error)]
 #[error("{message}")]
 pub struct ApiError {
+    pub status: StatusCode,
     pub message: String,
     /// Lowercase code, such as `forbidden` or `authorization_pending`.
     pub code: Option<String>,
@@ -63,6 +64,7 @@ impl ApiError {
                 str::to_owned,
             );
         Self {
+            status,
             message,
             code: body["code"]
                 .as_str()
@@ -70,6 +72,13 @@ impl ApiError {
                 .map(str::to_ascii_lowercase),
         }
     }
+}
+
+#[derive(Debug, Error)]
+#[error("Deployment {id} ({stage})")]
+pub struct DeploymentContext {
+    pub id: String,
+    pub stage: &'static str,
 }
 
 pub fn to_json(err: &anyhow::Error) -> Value {
@@ -80,5 +89,10 @@ pub fn to_json(err: &anyhow::Error) -> Value {
     } else {
         "error"
     };
-    json!({ "error": { "code": code, "message": format!("{err:#}") } })
+    let mut error = json!({ "code": code, "message": format!("{err:#}") });
+    if let Some(deployment) = err.downcast_ref::<DeploymentContext>() {
+        error["deploymentId"] = deployment.id.clone().into();
+        error["stage"] = deployment.stage.into();
+    }
+    json!({ "error": error })
 }

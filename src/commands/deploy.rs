@@ -12,8 +12,9 @@ use crate::api::{Application, Deployment};
 use crate::commands::apps::upload_source;
 use crate::commands::logs::{LogEntry, LogFilters};
 use crate::context::{AppScope, Context};
-use crate::error::CliError;
+use crate::error::{ApiError, CliError, DeploymentContext};
 use crate::sse::SseReader;
+use reqwest::StatusCode;
 
 #[derive(Debug, Args)]
 pub struct DeployArgs {
@@ -44,15 +45,28 @@ pub async fn deploy(ctx: &Context, args: DeployArgs) -> Result<()> {
     let (detach, wait) = (args.detach, args.wait);
     let scope = ctx.app(None).await?;
     let app = scope.get().await?;
-    let id = start(ctx, &scope, &app, args).await?;
+    let id = start(ctx, &scope, &app, args).await.with_context(|| {
+        format!("Could not confirm deployment for {}. Check `fetan deployments ls --app {}` before retrying", app.name, app.id)
+    })?;
     if detach {
         return ctx.report(json!({ "deploymentId": id, "applicationId": app.id }), &id);
     }
 
     ctx.note(format!("Deploying {} ({id})", app.name));
-    let deployment = wait_until_live(ctx, &scope, &id).await?;
+    let deployment =
+        wait_until_live(ctx, &scope, &id)
+            .await
+            .with_context(|| DeploymentContext {
+                id: id.clone(),
+                stage: "rollout",
+            })?;
     if wait {
-        wait_for_instance(ctx, &scope, &app).await?;
+        wait_for_instance(ctx, &scope, &app)
+            .await
+            .with_context(|| DeploymentContext {
+                id: id.clone(),
+                stage: "startup",
+            })?;
     }
     let url = app.hostnames.url();
     ctx.report(
@@ -113,16 +127,36 @@ async fn start(
     Ok(created.id)
 }
 
+fn transient_gateway_error(err: &anyhow::Error) -> bool {
+    matches!(
+        err.downcast_ref::<ApiError>().map(|error| error.status),
+        Some(
+            StatusCode::BAD_GATEWAY | StatusCode::SERVICE_UNAVAILABLE | StatusCode::GATEWAY_TIMEOUT
+        )
+    )
+}
+
 /// Prints the build logs until the deployment is live.
 async fn wait_until_live(ctx: &Context, scope: &AppScope, id: &str) -> Result<Value> {
     let mut poll = interval(Duration::from_millis(2500));
     poll.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut gateway_failures = 0;
     let mut build_id = None;
     let mut build_logs: Option<SseReader> = None;
     loop {
         let entry = tokio::select! {
             _ = poll.tick() => {
-                let response: Value = scope.api.get(&["deployments", id], ()).await?;
+                // A gateway blip while reading status must never resubmit the deployment.
+                let response: Value = match scope.api.get(&["deployments", id], ()).await {
+                    Ok(response) => response,
+                    Err(err) if gateway_failures < 2 && transient_gateway_error(&err) => {
+                        gateway_failures += 1;
+                        ctx.note(format!("Status temporarily unavailable for {id}. Checking again…"));
+                        continue;
+                    }
+                    Err(err) => return Err(err.context(format!("Could not read status. Run `fetan deployments get {id}`"))),
+                };
+                gateway_failures = 0;
                 let deployment = Deployment::deserialize(&response)?;
                 match &*deployment.status {
                     "live" => return Ok(response),
