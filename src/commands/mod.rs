@@ -166,6 +166,7 @@ impl Command {
 mod tests {
     use std::fs;
     use std::path::Path;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     use clap::{CommandFactory, ValueEnum};
     use serde_json::{Value, json};
@@ -173,12 +174,24 @@ mod tests {
     use super::*;
     use crate::api::ApiClient;
     use crate::config::Store;
+    use crate::error::to_json;
     use crate::test_server::{Reply, TestServer};
 
     fn parse(line: &str) -> Cli {
         let args = shell_words::split(line).unwrap();
         Cli::try_parse_from(["fetan".to_owned()].into_iter().chain(args))
             .unwrap_or_else(|err| panic!("{line}: {err}"))
+    }
+
+    fn service_app(id: &str, name: &str, source: Value) -> Value {
+        json!({
+            "id": id,
+            "name": name,
+            "region_id": "reg_1",
+            "status": "active",
+            "workloads": [],
+            "application": { "type": "service", "source": source },
+        })
     }
 
     /// Runs a command against a server, signed in and with a team.
@@ -251,7 +264,7 @@ mod tests {
         let line = "apps create --name demo --region fra --image localhost:5000/org/demo:v1 --port 8080 --no-deploy";
         run(&server, dir.path(), line).await.unwrap();
 
-        let body: Value = serde_json::from_slice(&server.requests()[1].body).unwrap();
+        let body = server.requests()[1].json();
         assert_eq!(body["source"]["image"], "localhost:5000/org/demo");
         assert_eq!(body["source"]["tag"], "v1");
         assert_eq!(body["deploy"], false);
@@ -283,7 +296,7 @@ mod tests {
             )
             .await
             .unwrap();
-            let body: Value = serde_json::from_slice(&server.requests()[3].body).unwrap();
+            let body = server.requests()[3].json();
             assert_eq!(body["source"]["build"]["builder"], expected);
             assert_eq!(body["subdomain"], "demo");
             let project: Value =
@@ -331,10 +344,7 @@ mod tests {
             ),
             ("--dockerfile Dockerfile --target web", &git, staged, true),
         ] {
-            let app = json!({
-                "id":"app_1","name":"demo","region_id":"reg_1","status":"active",
-                "application":{"type":"service","source":current},"workloads":[]
-            });
+            let app = service_app("app_1", "demo", current.clone());
             let server = TestServer::start(move |req| match (req.method.as_str(), req.target.as_str()) {
                 ("GET", "/v1/applications/app_1") => Reply::json(200, app.clone()),
                 ("POST", "/v1/uploads") => Reply::json(200, json!({"url":format!("http://{}/archive",req.headers["host"]),"object":"source.zip","headers":{}})),
@@ -349,8 +359,7 @@ mod tests {
             run(&server, dir.path(), &format!("apps source app_1 {args}"))
                 .await
                 .unwrap();
-            let requests = server.requests();
-            let body: Value = serde_json::from_slice(&requests.last().unwrap().body).unwrap();
+            let body = server.requests().last().unwrap().json();
             assert_eq!(body, json!({ "source": expected, "deploy": deploy }));
         }
     }
@@ -373,43 +382,54 @@ mod tests {
             .await
             .unwrap();
         }
-        let body: Value = serde_json::from_slice(&server.requests()[1].body).unwrap();
+        let body = server.requests()[1].json();
         assert_eq!(body, json!({"targetId":"db_1","prefix":"DATABASE"}));
+    }
+
+    async fn git_server(source: Value, other_provider: &'static str) -> TestServer {
+        TestServer::start(move |req| {
+            assert_eq!(req.headers["fetan-team"], "team_1");
+            let path = req.target.as_str();
+            if req.method == "PATCH" && path.starts_with("/v1/applications/app_") {
+                return Reply::json(200, json!({ "deploymentId": null }));
+            }
+            assert_eq!(req.method, "GET");
+            let body = match path {
+                "/v1/git/installations" => json!([
+                    { "id": "inst_org", "provider": "github", "account_type": "organization", "account_login": "acme" },
+                    { "id": "inst_other", "provider": other_provider, "account_type": "user", "account_login": "alice" },
+                ]),
+                "/v1/git/installations/inst_org/repositories"
+                | "/v1/git/installations/inst_org/repositories?search=acme%2Fmissing" => json!([]),
+                "/v1/git/installations/inst_org/repositories?search=acme%2Fshop" => json!([
+                    { "full_name": "acme/shop", "private": true, "default_branch": "main" }
+                ]),
+                "/v1/git/installations/inst_org/branches?repository=acme%2Fshop" => json!([
+                    { "name": "main", "default": true },
+                    { "name": "release", "default": false },
+                    { "name": "stable", "default": false }
+                ]),
+                path if path.starts_with("/v1/applications?search=") => {
+                    let name = path.split_once('=').unwrap().1.split('&').next().unwrap();
+                    json!({ "items": [{ "id": format!("app_{name}"), "name": name }] })
+                }
+                path if path.starts_with("/v1/applications/app_") => {
+                    let id = path.rsplit('/').next().unwrap();
+                    service_app(id, id, source.clone())
+                }
+                _ => panic!("unexpected {path}"),
+            };
+            Reply::json(200, body)
+        }).await
     }
 
     #[tokio::test]
     async fn switches_five_services_to_the_org_repository() {
-        let server = TestServer::start(|req| {
-            assert_eq!(req.headers["fetan-team"], "team_1");
-            match (req.method.as_str(),req.target.as_str()) {
-                ("GET","/v1/git/installations") => Reply::json(200,json!([
-                    {"id":"inst_person","provider":"github","account_type":"user","account_login":"alice"},
-                    {"id":"inst_org","provider":"github","account_type":"organization","account_login":"acme"}
-                ])),
-                ("GET", "/v1/git/installations/inst_org/repositories") => Reply::json(200, json!([])),
-                ("GET", "/v1/git/installations/inst_org/repositories?search=acme%2Fmissing") => Reply::json(200, json!([])),
-                ("GET","/v1/git/installations/inst_org/repositories?search=acme%2Fshop") => Reply::json(200,json!([
-                    {"full_name":"acme/shop","private":true,"default_branch":"main"}
-                ])),
-                ("GET","/v1/git/installations/inst_org/branches?repository=acme%2Fshop") => Reply::json(200,json!([
-                    {"name":"main","default":true},{"name":"release","default":false}
-                ])),
-                ("GET", path) if path.starts_with("/v1/applications?search=") => {
-                    let name = path.split_once('=').unwrap().1.split('&').next().unwrap();
-                    Reply::json(200,json!({"items":[{"id":format!("app_{name}"),"name":name}]}))
-                },
-                ("GET", path) if path.starts_with("/v1/applications/app_") => {
-                    let id = path.rsplit('/').next().unwrap();
-                    Reply::json(200,json!({
-                        "id":id,"name":id,"region_id":"reg_1","status":"active","workloads":[],
-                        "application":{"type":"service","source":{"type":"archive","root_dir":"old","object":"archive.zip",
-                            "build":{"command":"make","builder":{"type":"dockerfile","path":"deploy/Dockerfile"}}}}
-                    }))
-                },
-                ("PATCH",path) if path.starts_with("/v1/applications/app_") => Reply::json(200,json!({"deploymentId":null})),
-                _=>panic!("unexpected {}",req.target),
-            }
-        }).await;
+        let archive = json!({
+            "type": "archive", "root_dir": "old", "object": "archive.zip",
+            "build": { "command": "make", "builder": { "type": "dockerfile", "path": "deploy/Dockerfile" } },
+        });
+        let server = git_server(archive, "github").await;
         let dir = tempfile::tempdir().unwrap();
         for command in [
             "integrations ls --json",
@@ -421,76 +441,68 @@ mod tests {
         }
         let services = ["backend", "web", "worker", "cron", "mail"];
         for name in services {
-            run(&server,dir.path(),&format!("apps source {name} --git acme/shop --root / --target {name} --branch release --json")).await.unwrap();
+            let cmd = format!(
+                "apps source {name} --git acme/shop --root / --target {name} --branch release --json"
+            );
+            run(&server, dir.path(), &cmd).await.unwrap();
         }
-        let err = run(
-            &server,
-            dir.path(),
-            "apps source backend --git acme/shop --installation inst_org --branch missing --json",
-        )
-        .await
-        .unwrap_err();
-        assert!(err.to_string().contains("Branch missing"));
-        let err = run(
-            &server,
-            dir.path(),
-            "apps source backend --git acme/missing --json",
-        )
-        .await
-        .unwrap_err();
-        assert!(err.to_string().contains("Repository acme/missing"));
+        for (args, expected) in [
+            (
+                "backend --git acme/shop --installation inst_org --branch missing",
+                "Branch missing",
+            ),
+            ("backend --git acme/missing", "Repository acme/missing"),
+        ] {
+            let err = run(&server, dir.path(), &format!("apps source {args} --json"))
+                .await
+                .unwrap_err();
+            assert!(err.to_string().contains(expected));
+        }
+
         let requests = server.requests();
         let writes: Vec<_> = requests.iter().filter(|req| req.method != "GET").collect();
         assert_eq!(writes.len(), services.len());
         for (req, name) in writes.iter().zip(services) {
             assert_eq!(req.method, "PATCH");
             assert_eq!(req.target, format!("/v1/applications/app_{name}"));
-            let body: Value = serde_json::from_slice(&req.body).unwrap();
             assert_eq!(
-                body,
-                json!({"deploy":true,"source":{
-                    "type":"git","installation_id":"inst_org","provider":"github","repository":"acme/shop",
-                    "branch":"release","auto_deploy":true,"watch_paths":[],"root_dir":"",
-                    "build":{"command":"make","builder":{"type":"dockerfile","path":"deploy/Dockerfile","target":name}}
-                }})
+                req.json(),
+                json!({
+                    "deploy": true,
+                    "source": {
+                        "type": "git", "installation_id": "inst_org", "provider": "github",
+                        "repository": "acme/shop", "branch": "release",
+                        "auto_deploy": true, "watch_paths": [], "root_dir": "",
+                        "build": { "command": "make", "builder": { "type": "dockerfile", "path": "deploy/Dockerfile", "target": name } },
+                    },
+                })
             );
         }
     }
 
     #[tokio::test]
     async fn git_source_requires_an_unambiguous_account_and_keeps_watch_settings() {
-        let server = TestServer::start(|req| match req.target.as_str() {
-            "/v1/applications/app_1" if req.method == "GET" => Reply::json(200,json!({
-                "id":"app_1","name":"api","region_id":"reg_1","status":"active","workloads":[],
-                "application":{"type":"service","source":{
-                    "type":"git","provider":"github","installation_id":"inst_1","repository":"acme/shop",
-                    "branch":"stable","auto_deploy":false,"watch_paths":["src/**"],"root_dir":"api",
-                    "build":{"command":"","builder":{"type":"fetanbuild"}}
-                }}
-            })),
-            "/v1/git/installations" => Reply::json(200,json!([
-                {"id":"inst_1","provider":"github","account_type":"organization","account_login":"acme"},
-                {"id":"inst_2","provider":"gitlab","account_type":"user","account_login":"alice"}
-            ])),
-            "/v1/git/installations/inst_1/repositories?search=acme%2Fshop" => Reply::json(200,json!([
-                {"full_name":"acme/shop","private":true,"default_branch":"main"}
-            ])),
-            "/v1/git/installations/inst_1/branches?repository=acme%2Fshop" => Reply::json(200,json!([
-                {"name":"stable","default":false}
-            ])),
-            "/v1/applications/app_1" if req.method == "PATCH" => Reply::json(200,json!({"deploymentId":null})),
-            _ => panic!("unexpected {}",req.target),
-        }).await;
+        let git = json!({
+            "type": "git", "provider": "github", "installation_id": "inst_org",
+            "repository": "acme/shop", "branch": "stable", "auto_deploy": false,
+            "watch_paths": ["src/**"], "root_dir": "api",
+            "build": { "command": "", "builder": { "type": "fetanbuild" } },
+        });
+        let server = git_server(git, "gitlab").await;
         let dir = tempfile::tempdir().unwrap();
         let cmd = "apps source app_1 --git acme/shop --target web --no-deploy --json";
         let err = run(&server, dir.path(), cmd).await.unwrap_err();
         assert!(err.to_string().contains("--installation"));
         assert_eq!(server.requests().len(), 2);
-        run(&server, dir.path(), &format!("{cmd} --installation inst_1"))
-            .await
-            .unwrap();
-        let requests = server.requests();
-        let body: Value = serde_json::from_slice(&requests.last().unwrap().body).unwrap();
+
+        run(
+            &server,
+            dir.path(),
+            &format!("{cmd} --installation inst_org"),
+        )
+        .await
+        .unwrap();
+        let body = server.requests().last().unwrap().json();
         assert_eq!(body["deploy"], false);
         assert_eq!(body["source"]["auto_deploy"], false);
         assert_eq!(body["source"]["watch_paths"], json!(["src/**"]));
@@ -506,7 +518,7 @@ mod tests {
         let error = run(&server, dir.path(), "apps status --app api --json")
             .await
             .unwrap_err();
-        let output = crate::error::to_json(&error);
+        let output = to_json(&error);
         assert_eq!(output["error"]["code"], "unreachable");
         assert!(output["error"].get("status").is_none());
         let calls = server.requests();
@@ -518,35 +530,40 @@ mod tests {
 
     #[tokio::test]
     async fn app_status_retries_only_the_failed_read_once_and_preserves_errors() {
-        use std::sync::atomic::{AtomicBool, Ordering};
-        for status in [200, 503, 403] {
+        let mut app = service_app("app_1", "api", json!({ "type": "git" }));
+        app["application"]["last_skipped_push"] = json!({
+            "reason": "watch_paths",
+            "branch": "main",
+            "sha": "abc",
+            "received_at": "2027-01-01T00:00:00Z",
+        });
+        for (status, expected_code, expected_attempts) in [
+            (200, None, 2),
+            (503, Some("gateway_error"), 2),
+            (403, Some("api_error"), 1),
+        ] {
             let first = AtomicBool::new(true);
+            let app = app.clone();
             let server = TestServer::start(move |req| match req.target.as_str() {
-                "/v1/applications/app_1" => Reply::json(200,json!({
-                    "id":"app_1","name":"api","region_id":"reg_1","status":"active","workloads":[],
-                    "application":{"type":"service","source":{"type":"git"},"last_skipped_push":{
-                        "reason":"watch_paths","branch":"main","sha":"abc","received_at":"2027-01-01T00:00:00Z"
-                    }}
-                })),
-                "/v1/applications/app_1/instances" if status==200 && first.swap(false,Ordering::Relaxed) => Reply::new(502,""),
-                "/v1/applications/app_1/instances" => Reply::json(status,json!([])),
-                _ => panic!("unexpected {}",req.target),
-            }).await;
+                "/v1/applications/app_1" => Reply::json(200, app.clone()),
+                "/v1/applications/app_1/instances"
+                    if status == 200 && first.swap(false, Ordering::Relaxed) =>
+                {
+                    Reply::new(502, "")
+                }
+                "/v1/applications/app_1/instances" => Reply::json(status, json!([])),
+                _ => panic!("unexpected {}", req.target),
+            })
+            .await;
             let dir = tempfile::tempdir().unwrap();
             let result = run(&server, dir.path(), "apps status --app app_1").await;
-            if status == 200 {
-                result.unwrap();
-            } else {
-                let err = crate::error::to_json(&result.unwrap_err());
-                assert_eq!(err["error"]["status"], status);
-                assert_eq!(
-                    err["error"]["code"],
-                    if status == 503 {
-                        "gateway_error"
-                    } else {
-                        "api_error"
-                    }
-                );
+            match expected_code {
+                None => result.unwrap(),
+                Some(code) => {
+                    let err = to_json(&result.unwrap_err());
+                    assert_eq!(err["error"]["status"], status);
+                    assert_eq!(err["error"]["code"], code);
+                }
             }
             let calls = server.requests();
             assert_eq!(
@@ -554,7 +571,7 @@ mod tests {
                     .iter()
                     .filter(|r| r.target.ends_with("/instances"))
                     .count(),
-                if status == 403 { 1 } else { 2 }
+                expected_attempts
             );
             assert!(calls.iter().all(|req| req.method == "GET"));
             assert!(calls.iter().filter(|r| r.target.ends_with("app_1")).count() <= 1);
@@ -563,17 +580,11 @@ mod tests {
 
     #[tokio::test]
     async fn transient_gateway_errors_only_retry_status_reads() {
-        use std::sync::atomic::{AtomicBool, Ordering};
         for fail_start in [true, false] {
             let first = AtomicBool::new(true);
+            let app = service_app("app_1", "demo", json!({ "type": "image" }));
             let server = TestServer::start(move |req| match req.target.as_str() {
-                "/v1/applications/app_1" => Reply::json(
-                    200,
-                    json!({
-                        "id":"app_1","name":"demo","region_id":"reg_1","status":"active",
-                        "application":{"type":"service","source":{"type":"image"}},"workloads":[]
-                    }),
-                ),
+                "/v1/applications/app_1" => Reply::json(200, app.clone()),
                 "/v1/applications/app_1/deployments" if fail_start => Reply::new(502, ""),
                 "/v1/applications/app_1/deployments" => Reply::json(200, json!({"id":"dep_1"})),
                 "/v1/deployments/dep_1" if first.swap(false, Ordering::Relaxed) => {
@@ -597,7 +608,7 @@ mod tests {
                 assert!(error.to_string().contains("deployments ls"));
             } else {
                 assert_eq!(requests.len(), 4);
-                let output = crate::error::to_json(&error);
+                let output = to_json(&error);
                 assert_eq!(output["error"]["deploymentId"], "dep_1");
                 assert_eq!(output["error"]["code"], "deployment_failed");
                 assert!(
@@ -647,9 +658,8 @@ mod tests {
 
         assert_eq!(fs::read_to_string(&file).unwrap(), "downloaded");
         let requests = server.requests();
-        let body: Value = serde_json::from_slice(&requests[1].body).unwrap();
         assert_eq!(
-            body,
+            requests[1].json(),
             json!({ "key": "dir/file.txt", "content_type": "text/plain", "size": 8 })
         );
         assert_eq!(requests[2].target, "/put");
