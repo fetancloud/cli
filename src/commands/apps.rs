@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
-use clap::{Args, Subcommand, value_parser};
+use clap::{ArgGroup, Args, Subcommand, value_parser};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::fs::File;
@@ -39,6 +39,8 @@ pub enum Command {
     },
     /// Scale an application's workload
     Scale(ScaleArgs),
+    /// Change what an application deploys from and how it builds
+    Source(SourceArgs),
     /// Delete an application
     Rm {
         /// Application id or name
@@ -124,6 +126,39 @@ pub struct ScaleArgs {
     workload: Option<String>,
 }
 
+#[derive(Debug, Args)]
+#[command(group(
+    ArgGroup::new("change")
+        .args(["image", "dir", "dockerfile", "no_dockerfile", "build_command"])
+        .required(true)
+        .multiple(true)
+))]
+pub struct SourceArgs {
+    /// Application id or name
+    id: Option<String>,
+    /// Deploy from a container image
+    #[arg(long, conflicts_with_all = ["dir", "dockerfile", "no_dockerfile", "build_command"])]
+    image: Option<String>,
+    /// Deploy from an upload of this directory
+    #[arg(long)]
+    dir: Option<PathBuf>,
+    /// Build with this Dockerfile
+    #[arg(long)]
+    dockerfile: Option<String>,
+    /// Build this stage of a multi-stage Dockerfile
+    #[arg(long, requires = "dockerfile")]
+    target: Option<String>,
+    /// Build with FetanBuild instead of a Dockerfile
+    #[arg(long, conflicts_with = "dockerfile")]
+    no_dockerfile: bool,
+    /// Build command
+    #[arg(long)]
+    build_command: Option<String>,
+    /// Save the change without starting a deployment
+    #[arg(long)]
+    no_deploy: bool,
+}
+
 impl Command {
     pub async fn run(self, ctx: &Context) -> Result<()> {
         match self {
@@ -141,6 +176,7 @@ impl Command {
             Self::Pause { id } => set_running(ctx, id, "pause", "Paused").await,
             Self::Resume { id } => set_running(ctx, id, "resume", "Resumed").await,
             Self::Scale(args) => scale(ctx, args).await,
+            Self::Source(args) => change_source(ctx, args).await,
             Self::Rm { id } => remove(ctx, id).await,
         }
     }
@@ -289,13 +325,7 @@ pub async fn create(ctx: &Context, api: &ApiClient, args: CreateArgs) -> Result<
             "build": {
                 "command": args.build_command.unwrap_or_default(),
                 "builder": match args.dockerfile {
-                    Some(path) => {
-                        let mut builder = json!({ "type": "dockerfile", "path": path });
-                        if let Some(target) = args.target {
-                            builder["target"] = target.into();
-                        }
-                        builder
-                    },
+                    Some(path) => dockerfile_builder(path, args.target),
                     None => json!({ "type": "fetanbuild" }),
                 },
             },
@@ -333,6 +363,14 @@ pub async fn create(ctx: &Context, api: &ApiClient, args: CreateArgs) -> Result<
         body["trigger"] = json!({ "type": "always" });
     }
     api.post(&["applications"], body).await
+}
+
+fn dockerfile_builder(path: String, target: Option<String>) -> Value {
+    let mut builder = json!({ "type": "dockerfile", "path": path });
+    if let Some(target) = target {
+        builder["target"] = target.into();
+    }
+    builder
 }
 
 fn image_source(reference: &str) -> Value {
@@ -407,6 +445,69 @@ async fn scale(ctx: &Context, args: ScaleArgs) -> Result<()> {
         .put(&["workloads", &workload.id, "scaling"], body)
         .await?;
     ctx.report(response, format!("{text}."))
+}
+
+async fn change_source(ctx: &Context, args: SourceArgs) -> Result<()> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Updated {
+        deployment_id: Option<String>,
+    }
+
+    let scope = ctx.app(args.id).await?;
+    let app = scope.get().await?;
+    let current = app.application.source;
+    let source = if let Some(image) = args.image {
+        let mut source = image_source(&image);
+        if let Some(credential) = current.get("credential_id") {
+            source["credential_id"] = credential.clone();
+        }
+        source
+    } else {
+        let mut source = match args.dir {
+            Some(dir) => {
+                let (root_dir, build) = if current["type"] == "image" {
+                    let build = json!({ "command": "", "builder": { "type": "fetanbuild" } });
+                    (json!(""), build)
+                } else {
+                    (current["root_dir"].clone(), current["build"].clone())
+                };
+                json!({
+                    "type": "archive",
+                    "object": upload_source(ctx, &scope.api, &app.region_id, &dir).await?,
+                    "filename": "source.zip",
+                    "root_dir": root_dir,
+                    "build": build,
+                })
+            }
+            None => {
+                anyhow::ensure!(
+                    current["type"] != "image",
+                    "{} deploys a container image, which isn't built. Add --dir to build from a directory.",
+                    app.name
+                );
+                current
+            }
+        };
+        if let Some(command) = args.build_command {
+            source["build"]["command"] = command.into();
+        }
+        if let Some(path) = args.dockerfile {
+            source["build"]["builder"] = dockerfile_builder(path, args.target);
+        } else if args.no_dockerfile {
+            source["build"]["builder"] = json!({ "type": "fetanbuild" });
+        }
+        source
+    };
+    let body = json!({ "source": source, "deploy": !args.no_deploy });
+    let response: Value = scope.api.patch(&["applications", &app.id], body).await?;
+    ctx.show(response, |updated: Updated| {
+        match updated.deployment_id {
+            Some(id) => println!("Updated {}. Deploying {id}.", app.name),
+            None => println!("Updated {}. Applies on the next deployment.", app.name),
+        }
+        Ok(())
+    })
 }
 
 async fn remove(ctx: &Context, id: Option<String>) -> Result<()> {

@@ -289,6 +289,68 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn switches_source_and_keeps_the_build_settings() {
+        let build = json!({"command":"make","builder":{"type":"dockerfile","path":"Dockerfile"}});
+        let git = json!({
+            "type":"git","provider":"github","installation_id":"inst_1","repository":"acme/shop",
+            "branch":"main","root_dir":"api","auto_deploy":true,"watch_paths":[],"build":build,
+        });
+        let mut staged = git.clone();
+        staged["build"]["builder"]["target"] = "web".into();
+        let image =
+            json!({"type":"image","image":"ghcr.io/acme/shop","tag":"1","credential_id":"cred_1"});
+        for (args, current, expected, deploy) in [
+            (
+                "--image nginx:2",
+                &git,
+                json!({"type":"image","image":"nginx","tag":"2"}),
+                true,
+            ),
+            (
+                "--image ghcr.io/acme/shop:2",
+                &image,
+                json!({"type":"image","image":"ghcr.io/acme/shop","tag":"2","credential_id":"cred_1"}),
+                true,
+            ),
+            (
+                "--dir .",
+                &git,
+                json!({"type":"archive","object":"source.zip","filename":"source.zip","root_dir":"api","build":build}),
+                true,
+            ),
+            (
+                "--dir . --no-deploy",
+                &image,
+                json!({"type":"archive","object":"source.zip","filename":"source.zip","root_dir":"","build":{"command":"","builder":{"type":"fetanbuild"}}}),
+                false,
+            ),
+            ("--dockerfile Dockerfile --target web", &git, staged, true),
+        ] {
+            let app = json!({
+                "id":"app_1","name":"demo","region_id":"reg_1","status":"active",
+                "application":{"type":"service","source":current},"workloads":[]
+            });
+            let server = TestServer::start(move |req| match (req.method.as_str(), req.target.as_str()) {
+                ("GET", "/v1/applications/app_1") => Reply::json(200, app.clone()),
+                ("POST", "/v1/uploads") => Reply::json(200, json!({"url":format!("http://{}/archive",req.headers["host"]),"object":"source.zip","headers":{}})),
+                ("PUT", "/archive") => Reply::new(200, ""),
+                ("PATCH", "/v1/applications/app_1") => Reply::json(200, json!({"id":"app_1","name":"demo","deploymentId":null,"buildId":null})),
+                other => panic!("Unexpected request {other:?}"),
+            })
+            .await;
+            let dir = tempfile::tempdir().unwrap();
+            fs::write(dir.path().join("Dockerfile"), "FROM scratch").unwrap();
+            let args = args.replace("--dir .", &format!("--dir '{}'", dir.path().display()));
+            run(&server, dir.path(), &format!("apps source app_1 {args}"))
+                .await
+                .unwrap();
+            let requests = server.requests();
+            let body: Value = serde_json::from_slice(&requests.last().unwrap().body).unwrap();
+            assert_eq!(body, json!({ "source": expected, "deploy": deploy }));
+        }
+    }
+
+    #[tokio::test]
     async fn connects_a_database_without_fetching_its_credentials() {
         let server = TestServer::start(|req| match (req.method.as_str(), req.target.as_str()) {
             ("GET", "/v1/databases?search=main&limit=100") => Reply::json(200, json!({"items":[{"id":"db_2","name":"main-old"},{"id":"db_1","name":"main"}]})),
