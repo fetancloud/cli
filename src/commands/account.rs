@@ -1,4 +1,4 @@
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, ensure};
@@ -22,26 +22,16 @@ struct DeviceCode {
 }
 
 pub async fn login(ctx: &Context) -> Result<()> {
-    let code = request_device_code(ctx).await?;
+    let code = request_code(ctx).await?;
     println!(
         "Open {} and confirm the code {}.",
         code.verification_uri_complete, code.user_code
     );
     let _ = open::that_detached(&code.verification_uri_complete);
     ctx.note("Waiting for approval...");
-    ctx.store
-        .save_token(wait_for_token(ctx, &code, "Run `fetan login` again.").await?)?;
+    finish_login(ctx, code, "Run `fetan login` again.").await?;
     println!("Signed in.");
     Ok(())
-}
-
-async fn request_device_code(ctx: &Context) -> Result<DeviceCode> {
-    ctx.api
-        .post(
-            &["accounts", "device", "code"],
-            json!({ "client_id": CLIENT_ID }),
-        )
-        .await
 }
 
 fn device_approval_event(code: &DeviceCode) -> Value {
@@ -54,7 +44,16 @@ fn device_approval_event(code: &DeviceCode) -> Value {
     })
 }
 
-async fn wait_for_token(ctx: &Context, code: &DeviceCode, expiry_hint: &str) -> Result<String> {
+async fn request_code(ctx: &Context) -> Result<DeviceCode> {
+    ctx.api
+        .post(
+            &["accounts", "device", "code"],
+            json!({ "client_id": CLIENT_ID }),
+        )
+        .await
+}
+
+async fn finish_login(ctx: &Context, code: DeviceCode, expiry_hint: &str) -> Result<()> {
     #[derive(Deserialize)]
     struct Token {
         access_token: String,
@@ -70,50 +69,45 @@ async fn wait_for_token(ctx: &Context, code: &DeviceCode, expiry_hint: &str) -> 
     loop {
         sleep(interval).await;
         ensure!(Instant::now() < deadline, "The code expired. {expiry_hint}");
-        let err = match ctx
+        match ctx
             .api
             .post::<Token>(&["accounts", "device", "token"], &body)
             .await
         {
-            Ok(token) => return Ok(token.access_token),
-            Err(err) => err,
-        };
-        let code = err
-            .downcast_ref()
-            .and_then(|err: &ApiError| err.code.as_deref());
-        match code {
-            Some("authorization_pending") => {}
-            Some("slow_down") => interval += Duration::from_secs(5),
-            _ => return Err(err),
+            Ok(token) => return ctx.store.save_token(token.access_token),
+            Err(err) => match err
+                .downcast_ref::<ApiError>()
+                .and_then(|err| err.code.as_deref())
+            {
+                Some("authorization_pending") => {}
+                Some("slow_down") => interval += Duration::from_secs(5),
+                _ => return Err(err),
+            },
         }
     }
 }
 
-/// Starts the device flow again when a sensitive command needs a fresh session.
-pub async fn reauth(ctx: &Context) -> Result<()> {
-    ctx.note("Your session is too old for this action. Signing in again...");
-    login(ctx).await
-}
-
-/// Signs in again without a browser or stdout output for non-interactive commands.
-/// Approval details go to stderr so stdout stays reserved for the command result.
-pub async fn reauth_device(ctx: &Context) -> Result<()> {
-    let code = request_device_code(ctx).await?;
+/// Manual approval reports the code on stderr and leaves stdout for the command result.
+pub async fn reauth(ctx: &Context, manual: bool) -> Result<()> {
+    if !manual {
+        ensure!(
+            !ctx.globals.json && ctx.store.env_token.is_none() && io::stdin().is_terminal(),
+            CliError::ReauthRequired
+        );
+        ctx.note("Your session is too old for this action. Signing in again...");
+        return login(ctx).await;
+    }
+    ensure!(ctx.store.env_token.is_none(), CliError::ReauthEnvToken);
+    let code = request_code(ctx).await?;
     if ctx.globals.json {
-        let event = device_approval_event(&code);
-        let mut stderr = io::stderr().lock();
-        serde_json::to_writer(&mut stderr, &event)?;
-        writeln!(stderr)?;
-        stderr.flush()?;
+        writeln!(io::stderr(), "{}", device_approval_event(&code))?;
     } else {
         eprintln!(
             "Open {} and confirm the code {}. Waiting for approval...",
             code.verification_uri_complete, code.user_code
         );
     }
-    ctx.store
-        .save_token(wait_for_token(ctx, &code, "Run the command again with `--reauth`.").await?)?;
-    Ok(())
+    finish_login(ctx, code, "Run the command again with `--reauth`.").await
 }
 
 pub async fn logout(ctx: &Context) -> Result<()> {

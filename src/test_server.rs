@@ -14,6 +14,12 @@ pub struct Request {
     pub body: Vec<u8>,
 }
 
+impl Request {
+    pub fn json(&self) -> Value {
+        serde_json::from_slice(&self.body).unwrap()
+    }
+}
+
 pub struct Reply {
     status: u16,
     headers: String,
