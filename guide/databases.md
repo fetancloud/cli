@@ -9,13 +9,15 @@ fetan db create --name main --engine postgres --json
 
 ## Connect an app
 
-The address is private, so it works from apps in the same team and nowhere else. This passes the URL along without printing it:
+A managed connection provides DATABASE_URL inside the application without copying the password. The database must be in the same team.
 
 ```sh
-fetan db credentials main --json | jq -r .url | fetan env set DATABASE_URL=- --secret
+fetan connections add main --prefix DATABASE
+fetan connections ls --json
+fetan deploy --wait
 ```
 
-Linking the database to the app in the console does the same and keeps working when the password changes. Suggest it for anything long-lived.
+For a new application, use `fetan init --name backend --connect main` to connect before the first deployment. Remove a connection with `fetan connections rm main` and redeploy. An app or team variable named DATABASE_URL overrides the connection.
 
 Each database takes about 20 connections, so give the app a small pool. Postgres also has a pooled address for apps with many instances. The console shows it.
 
@@ -35,7 +37,7 @@ fetan db connect main --sql "select count(*) from users" --json
 
 Queries are read-only and return 100 rows unless you pass `--limit`. `--write` allows changes, so show the user the statement first. Ask only for the columns you need, because rows can hold personal data.
 
-For a local tool, run `fetan db tunnel main` in the background and connect to the local port it prints.
+For a local tool, run `fetan db tunnel main` in the background and connect to the local port it prints. The URL contains credentials, so keep it out of logs. If a connection drops while the tunnel is still listening, reconnect the client on the same port. Check transaction state before repeating any write.
 
 ## Backups
 
