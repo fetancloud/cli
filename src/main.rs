@@ -28,6 +28,7 @@ use crate::error::SilentExit;
 fn main() -> ExitCode {
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
+        output::restore_cursor();
         let _ = crossterm::terminal::disable_raw_mode();
         default_hook(info);
     }));

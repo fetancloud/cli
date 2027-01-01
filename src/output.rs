@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::fmt::Display;
 use std::io::{self, IsTerminal, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::Result;
 use comfy_table::{ContentArrangement, Table, presets};
@@ -8,6 +9,37 @@ use serde::Serialize;
 
 const RED: u8 = 31;
 const DIM: u8 = 2;
+
+static CURSOR_HIDDEN: AtomicBool = AtomicBool::new(false);
+
+/// Hides the stderr terminal cursor and restores it on drop.
+pub struct CursorGuard;
+
+impl CursorGuard {
+    pub fn hide() -> Self {
+        if !CURSOR_HIDDEN.swap(true, Ordering::SeqCst) {
+            let mut stderr = io::stderr().lock();
+            let _ = stderr.write_all(b"\x1b[?25l");
+            let _ = stderr.flush();
+        }
+        Self
+    }
+}
+
+impl Drop for CursorGuard {
+    fn drop(&mut self) {
+        restore_cursor();
+    }
+}
+
+/// Restores the cursor if hidden. Safe to call from panic hooks and signal cleanup.
+pub fn restore_cursor() {
+    if CURSOR_HIDDEN.swap(false, Ordering::SeqCst) {
+        let mut stderr = io::stderr().lock();
+        let _ = stderr.write_all(b"\x1b[?25h");
+        let _ = stderr.flush();
+    }
+}
 
 pub fn print_error(err: &anyhow::Error) {
     print_styled(RED, format_args!("{err:#}"));
