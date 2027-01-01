@@ -229,7 +229,7 @@ mod tests {
                 200,
                 json!([{ "id": "reg_1", "code": "fra", "name": "Frankfurt", "status": "active" }]),
             ),
-            _ => Reply::json(200, json!({ "id": "app_1", "name": "demo" })),
+            _ => Reply::json(200, json!({ "id": "app_1", "name": "demo", "url":"https://demo.fetan.app", "deploymentId": null })),
         })
         .await;
         let dir = tempfile::tempdir().unwrap();
@@ -241,6 +241,41 @@ mod tests {
         assert_eq!(body["source"]["tag"], "v1");
         assert_eq!(body["deploy"], false);
         assert_eq!(body["workload"].get("minReplicas"), None);
+    }
+
+    #[tokio::test]
+    async fn initializes_archives_with_the_requested_builder_and_hostname() {
+        for (args, expected) in [
+            ("", json!({"type":"fetanbuild"})),
+            (
+                "--dockerfile Dockerfile --target api",
+                json!({"type":"dockerfile","path":"Dockerfile","target":"api"}),
+            ),
+        ] {
+            let server = TestServer::start(|req| match req.target.as_str() {
+                "/v1/regions" => Reply::json(200, json!([{"id":"reg_1","code":"fra","name":"Frankfurt","status":"active"}])),
+                "/v1/uploads" => Reply::json(200, json!({"url":format!("http://{}/archive",req.headers["host"]),"object":"source.zip","headers":{}})),
+                "/archive" => Reply::new(200, ""),
+                "/v1/applications" => Reply::json(200,json!({"id":"app_1","name":"demo","url":"https://demo.fetan.app","deploymentId":"dep_1"})),
+                other => panic!("Unexpected request {other}")
+            }).await;
+            let dir = tempfile::tempdir().unwrap();
+            fs::write(dir.path().join("Dockerfile"), "FROM scratch AS api").unwrap();
+            run(
+                &server,
+                dir.path(),
+                &format!("init --name demo --subdomain demo --region fra --json {args}"),
+            )
+            .await
+            .unwrap();
+            let body: Value = serde_json::from_slice(&server.requests()[3].body).unwrap();
+            assert_eq!(body["source"]["build"]["builder"], expected);
+            assert_eq!(body["subdomain"], "demo");
+            let project: Value =
+                serde_json::from_slice(&fs::read(dir.path().join(".fetan/project.json")).unwrap())
+                    .unwrap();
+            assert_eq!(project["applicationId"], "app_1");
+        }
     }
 
     #[tokio::test]
