@@ -77,6 +77,12 @@ async fn wait_for_token(ctx: &Context, code: &DeviceCode) -> Result<String> {
     }
 }
 
+/// Starts the device flow again when a sensitive command needs a fresh session.
+pub async fn reauth(ctx: &Context) -> Result<()> {
+    ctx.note("Your session is too old for this action. Signing in again...");
+    login(ctx).await
+}
+
 pub async fn logout(ctx: &Context) -> Result<()> {
     let token = ctx.store.saved_token();
     // Delete the token first, so that an expired session can't block signing out.

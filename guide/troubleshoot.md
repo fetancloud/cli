@@ -38,6 +38,7 @@ fetan ssh -- ls -la
 | Code | Meaning |
 |---|---|
 | `not_signed_in`, `session_expired` | The user has to sign in |
+| `reauth_required` | Session too old for token changes; run `fetan login` again |
 | `not_linked` | Run `fetan link --app <app>`, or pass `--app` |
 | `input_required` | Pass the flag the message names |
 | `confirmation_required` | Ask the user, then pass `--yes` |

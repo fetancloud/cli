@@ -19,6 +19,7 @@ mod registry;
 mod run;
 mod ssh;
 mod storage;
+mod tokens;
 mod tunnel;
 pub mod upgrade;
 mod volumes;
@@ -116,6 +117,9 @@ pub enum Command {
     /// Manage domains and DNS records
     #[command(subcommand)]
     Dns(dns::Command),
+    /// Manage CI and organization API tokens
+    #[command(subcommand)]
+    Tokens(tokens::Command),
 }
 
 impl Command {
@@ -148,6 +152,7 @@ impl Command {
             Self::Ai(command) => command.run(ctx).await,
             Self::Pulse(command) => command.run(ctx).await,
             Self::Dns(command) => command.run(ctx).await,
+            Self::Tokens(command) => command.run(ctx).await,
         }
     }
 }
