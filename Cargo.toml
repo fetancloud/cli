@@ -12,6 +12,7 @@ keywords = ["fetan", "cli", "cloud", "paas", "deploy"]
 include = [
 	"/src/**/*.rs",
 	"/guide/*.md",
+	"/skills/fetan/SKILL.md",
 	"/Cargo.lock",
 	"/README.md",
 	"/LICENSE",

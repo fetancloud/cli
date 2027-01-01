@@ -52,12 +52,27 @@ fetan ai <cmd>                    # models, keys, logs, log
 fetan pulse <cmd>                 # ls, get, create, rm, secret, rotate-key, send, debug
 fetan dns <cmd>                   # zones, records
 fetan open                        # open the application in the browser
+fetan guide [topic]               # show how to use Fetan, for coding agents
 fetan upgrade                     # update the CLI to the latest version
 ```
 
 Global flags: `--json`, `-q/--quiet`, `--team <id>`, `--app <id>`, `-y/--yes`.
 
 Environment variables: `FETAN_TOKEN`, `FETAN_TEAM_ID`, `FETAN_APP_ID`, `FETAN_REGISTRY_KEY`.
+
+## Coding agents
+
+`fetan guide` teaches an agent what Fetan offers and how to use it safely. Tell yours what you want:
+
+```text
+Run `fetan guide`, then get this project running on Fetan.
+```
+
+With the skill installed, your agent finds the guide on its own:
+
+```sh
+npx skills add fetancloud/cli
+```
 
 ## Development
 

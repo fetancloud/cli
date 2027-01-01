@@ -8,6 +8,7 @@ mod deployments;
 mod dns;
 mod domains;
 mod env;
+mod guide;
 mod link;
 mod logs;
 mod open;
@@ -32,7 +33,11 @@ const SIZES: [&str; 7] = [
 
 /// Deploy and manage Fetan applications.
 #[derive(Debug, Parser)]
-#[command(name = "fetan", version)]
+#[command(
+    name = "fetan",
+    version,
+    after_help = "Using a coding agent? Tell it to run `fetan guide`."
+)]
 pub struct Cli {
     #[command(flatten)]
     pub globals: GlobalOptions,
@@ -60,6 +65,8 @@ pub enum Command {
     Logs(logs::LogsArgs),
     /// Open the application in the browser
     Open,
+    /// Show how to use Fetan, written for coding agents
+    Guide(guide::GuideArgs),
     /// Update the Fetan CLI to the latest version
     Upgrade(upgrade::UpgradeArgs),
     /// Open an interactive shell or run a command (`-- <cmd...>`) in a running workload
@@ -119,6 +126,7 @@ impl Command {
             Self::Deploy(args) => deploy::deploy(ctx, args).await,
             Self::Logs(args) => logs::logs(ctx, args).await,
             Self::Open => open::open(ctx).await,
+            Self::Guide(args) => guide::guide(ctx, &args),
             Self::Upgrade(args) => upgrade::upgrade(ctx, args).await,
             Self::Ssh(args) => ssh::ssh(ctx, args).await,
             Self::Run(args) => run::run(ctx, args).await,
@@ -144,7 +152,7 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    use clap::CommandFactory;
+    use clap::{CommandFactory, ValueEnum};
     use serde_json::{Value, json};
 
     use super::*;
@@ -192,6 +200,25 @@ mod tests {
         for line in ["run npm test --json -y", "ssh -- npm test --json -y"] {
             let globals = parse(line).globals;
             assert!(!globals.json && !globals.yes, "{line}");
+        }
+    }
+
+    #[test]
+    fn teaches_agents_only_commands_that_exist() {
+        for topic in guide::Topic::value_variants() {
+            let commands = topic
+                .text()
+                .split(['`', '\n', '|'])
+                .map(|code| {
+                    code.trim()
+                        .trim_start_matches("key=$(")
+                        .trim_end_matches(')')
+                })
+                .filter(|code| code.starts_with("fetan "));
+            for command in commands {
+                let command = command.split(" #").next().unwrap();
+                parse(command.trim_start_matches("fetan "));
+            }
         }
     }
 
