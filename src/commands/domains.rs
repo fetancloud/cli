@@ -15,13 +15,25 @@ const WAIT_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 pub enum Command {
     /// List domains
     Ls,
-    /// Add a custom domain
+    /// Add a custom domain or an extra fetan.app subdomain
     Add {
         /// Domain hostname
-        hostname: String,
+        #[arg(required_unless_present = "subdomain", conflicts_with = "subdomain")]
+        hostname: Option<String>,
+        /// Additional name under fetan.app
+        #[arg(long)]
+        subdomain: Option<String>,
         /// Target port
         #[arg(long, value_parser = value_parser!(u16).range(1..))]
         port: Option<u16>,
+    },
+    /// Change the application's generated fetan.app hostname
+    Rename {
+        /// New name under fetan.app
+        subdomain: String,
+        /// Take back a name reserved by a deleted app in this team
+        #[arg(long)]
+        reclaim: bool,
     },
     /// Check a domain's DNS
     Verify {
@@ -60,12 +72,47 @@ impl Command {
         let app = ctx.app(None).await?;
         match self {
             Self::Ls => list(ctx, &app).await,
-            Self::Add { hostname, port } => add(ctx, &app, hostname, port).await,
+            Self::Add {
+                hostname: Some(hostname),
+                port,
+                ..
+            } => add(ctx, &app, hostname, port).await,
+            Self::Add {
+                subdomain, port, ..
+            } => {
+                let mut body = json!({ "subdomain": subdomain });
+                if let Some(port) = port {
+                    body["port"] = port.into();
+                }
+                let domain = app
+                    .api
+                    .post(&["applications", &app.id, "domains", "subdomains"], body)
+                    .await?;
+                show_hostname(ctx, domain)
+            }
+            Self::Rename { subdomain, reclaim } => {
+                if reclaim {
+                    ctx.confirm(format!("Reclaim {subdomain}.fetan.app? The deleted app will have a different URL if restored."))?;
+                }
+                let body = json!({ "subdomain": subdomain, "reclaim": reclaim });
+                let domain = app
+                    .api
+                    .patch(&["applications", &app.id, "domains", "generated"], body)
+                    .await?;
+                show_hostname(ctx, domain)
+            }
             Self::Verify { hostname, wait } => verify(ctx, &app, &hostname, wait).await,
             Self::Primary { hostname } => set_primary(ctx, &app, &hostname).await,
             Self::Rm { hostname } => remove(ctx, &app, &hostname).await,
         }
     }
+}
+
+fn show_hostname(ctx: &Context, domain: Value) -> Result<()> {
+    ctx.show(domain, |domain: Domain| {
+        println!("https://{}", domain.hostname);
+        Ok(())
+    })
 }
 
 async fn list(ctx: &Context, scope: &AppScope) -> Result<()> {

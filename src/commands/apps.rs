@@ -65,6 +65,9 @@ pub struct CreateArgs {
     /// Application name
     #[arg(long)]
     name: Option<String>,
+    /// Choose the public name under fetan.app
+    #[arg(long)]
+    subdomain: Option<String>,
     /// Region id or code
     #[arg(long)]
     region: Option<String>,
@@ -90,8 +93,11 @@ pub struct CreateArgs {
     #[arg(long)]
     build_command: Option<String>,
     /// Dockerfile path
-    #[arg(long)]
+    #[arg(long, conflicts_with = "image")]
     dockerfile: Option<String>,
+    /// Build this stage of a multi-stage Dockerfile
+    #[arg(long, requires = "dockerfile")]
+    target: Option<String>,
     /// Create the application without starting a deployment
     #[arg(long)]
     no_deploy: bool,
@@ -122,11 +128,12 @@ impl Command {
             Self::Status { id } => status(ctx, id).await,
             Self::Create(args) => {
                 let api = ctx.team().await?;
-                let Named { id, name } = create(ctx, &api, args).await?;
-                ctx.report(
-                    json!({ "id": id, "name": name }),
-                    format!("Created {name} ({id})."),
-                )
+                let created = create(ctx, &api, args).await?;
+                let mut text = format!("Created {} ({}).", created.name, created.id);
+                if let Some(url) = &created.url {
+                    text.push_str(&format!(" {url}"));
+                }
+                ctx.report(created, text)
             }
             Self::Pause { id } => set_running(ctx, id, "pause", "Paused").await,
             Self::Resume { id } => set_running(ctx, id, "resume", "Resumed").await,
@@ -237,7 +244,21 @@ async fn status(ctx: &Context, id: Option<String>) -> Result<()> {
     })
 }
 
-pub async fn create(ctx: &Context, api: &ApiClient, args: CreateArgs) -> Result<Named> {
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Created {
+    pub id: String,
+    pub name: String,
+    pub url: Option<String>,
+    pub deployment_id: Option<String>,
+}
+
+pub async fn create(ctx: &Context, api: &ApiClient, args: CreateArgs) -> Result<Created> {
+    let is_worker = args.kind == "worker";
+    anyhow::ensure!(
+        !is_worker || args.subdomain.is_none(),
+        "Workers have no public subdomain."
+    );
     let dir = args.dir.as_deref().unwrap_or(&ctx.store.cwd);
     let name = match args.name {
         Some(name) => name,
@@ -259,14 +280,19 @@ pub async fn create(ctx: &Context, api: &ApiClient, args: CreateArgs) -> Result<
             "build": {
                 "command": args.build_command.unwrap_or_default(),
                 "builder": match args.dockerfile {
-                    Some(path) => json!({ "type": "dockerfile", "path": path }),
-                    None => json!({ "type": "fetanpack" }),
+                    Some(path) => {
+                        let mut builder = json!({ "type": "dockerfile", "path": path });
+                        if let Some(target) = args.target {
+                            builder["target"] = target.into();
+                        }
+                        builder
+                    },
+                    None => json!({ "type": "fetanbuild" }),
                 },
             },
         }),
     };
 
-    let is_worker = args.kind == "worker";
     let port = args.port.filter(|_| !is_worker);
     // The plan decides the minimum replicas when they're left out.
     let mut body = json!({
@@ -290,6 +316,9 @@ pub async fn create(ctx: &Context, api: &ApiClient, args: CreateArgs) -> Result<
         },
         "deploy": !args.no_deploy,
     });
+    if let Some(subdomain) = args.subdomain {
+        body["subdomain"] = subdomain.into();
+    }
     if is_worker {
         body["trigger"] = json!({ "type": "always" });
     }

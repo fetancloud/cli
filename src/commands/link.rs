@@ -1,7 +1,7 @@
 use anyhow::{Result, ensure};
 use serde_json::json;
 
-use crate::api::{ApiClient, Application, Named, find};
+use crate::api::{ApiClient, find};
 use crate::commands::apps;
 use crate::config::Project;
 use crate::context::{Context, pick_app};
@@ -16,34 +16,32 @@ pub async fn link(ctx: &Context) -> Result<()> {
         None => pick_app(&api).await?,
     };
     let text = format!("Linked this directory to {}.", app.name);
-    save_link(ctx, api, app, &text)
+    let mut link = save_link(ctx, api, app.id)?;
+    link["name"] = app.name.into();
+    ctx.report(link, text)
 }
 
 pub async fn init(ctx: &Context, args: apps::CreateArgs) -> Result<()> {
     let api = ctx.unlinked_team().await?;
-    let created = apps::create(ctx, &api, args).await?;
-    let app: Application = api.get(&["applications", &created.id], ()).await?;
-    let url = app
-        .hostnames
-        .url()
-        .map(|url| format!(" -> {url}"))
-        .unwrap_or_default();
-    let text = format!("Created and linked {} ({}){url}.", app.name, app.id);
-    save_link(ctx, api, created, &text)
+    let app = apps::create(ctx, &api, args).await?;
+    let mut text = format!("Created and linked {} ({}).", app.name, app.id);
+    if let Some(url) = &app.url {
+        text.push_str(&format!(" {url}"));
+    }
+    let mut link = save_link(ctx, api, app.id)?;
+    link["name"] = app.name.into();
+    link["url"] = app.url.into();
+    link["deploymentId"] = app.deployment_id.into();
+    ctx.report(link, text)
 }
 
-fn save_link(ctx: &Context, api: ApiClient, app: Named, text: &str) -> Result<()> {
+fn save_link(ctx: &Context, api: ApiClient, application_id: String) -> Result<serde_json::Value> {
     let project = Project {
         team_id: api.team_id.expect("a team was chosen"),
-        application_id: app.id,
+        application_id,
     };
     ctx.store.link_project(&project)?;
-    let json = json!({
-        "teamId": project.team_id,
-        "applicationId": project.application_id,
-        "name": app.name,
-    });
-    ctx.report(json, text)
+    Ok(json!(project))
 }
 
 pub fn unlink(ctx: &Context) -> Result<()> {
