@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use anyhow::{Context as _, Result};
 use clap::{ArgGroup, Args, Subcommand, value_parser};
@@ -12,6 +13,7 @@ use crate::api::{
 use crate::archive::create_archive;
 use crate::commands::{SIZES, connections, integrations};
 use crate::context::Context;
+use crate::error::{CliError, transient_gateway_error};
 use crate::output::{format_bytes, or_dash, print_fields, print_table};
 use crate::prompt;
 
@@ -222,6 +224,22 @@ async fn list(ctx: &Context, args: ListArgs) -> Result<()> {
     )
 }
 
+async fn status_read<T>(mut read: impl AsyncFnMut() -> Result<T>) -> Result<T> {
+    match read().await {
+        Err(err)
+            if transient_gateway_error(&err)
+                || matches!(
+                    err.downcast_ref::<CliError>(),
+                    Some(CliError::Unreachable | CliError::Timeout)
+                ) =>
+        {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            read().await
+        }
+        result => result,
+    }
+}
+
 async fn status(ctx: &Context, id: Option<String>) -> Result<()> {
     #[derive(Deserialize)]
     struct Status {
@@ -238,12 +256,12 @@ async fn status(ctx: &Context, id: Option<String>) -> Result<()> {
         started_at: Option<String>,
     }
 
-    let scope = ctx.app(id).await?;
+    let scope = status_read(async || ctx.app(id.clone()).await).await?;
     let app_path = ["applications", &scope.id];
     let instances_path = ["applications", &scope.id, "instances"];
     let (mut app, instances): (Value, Value) = tokio::try_join!(
-        scope.api.get(&app_path, ()),
-        scope.api.get(&instances_path, ()),
+        status_read(async || scope.api.get(&app_path, ()).await),
+        status_read(async || scope.api.get(&instances_path, ()).await),
     )?;
     app["instances"] = instances;
     ctx.show(app, |Status { app, instances }| {
@@ -264,6 +282,19 @@ async fn status(ctx: &Context, id: Option<String>) -> Result<()> {
                 let latest = format!("{} ({})", deployment.id, deployment.status);
                 ("latest deployment", latest)
             });
+        let skipped = app.application.last_skipped_push.map(|push| {
+            let reason = match push.reason.as_str() {
+                "watch_paths" => "no watched files changed",
+                other => other,
+            };
+            (
+                "last skipped push",
+                format!(
+                    "{} on {} ({reason}, {})",
+                    push.sha, push.branch, push.received_at
+                ),
+            )
+        });
         let fields = [
             ("id", app.id),
             ("name", app.name),
@@ -275,7 +306,7 @@ async fn status(ctx: &Context, id: Option<String>) -> Result<()> {
             ("size", or_dash(size)),
             ("live deployment", or_dash(app.live_deployment_id)),
         ];
-        print_fields(fields.into_iter().chain(newer_deployment))?;
+        print_fields(fields.into_iter().chain(newer_deployment).chain(skipped))?;
         if instances.is_empty() {
             return Ok(());
         }

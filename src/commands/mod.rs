@@ -500,6 +500,68 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn status_distinguishes_a_dropped_connection_from_an_http_response() {
+        let server = TestServer::start(|_| Reply::hang_up()).await;
+        let dir = tempfile::tempdir().unwrap();
+        let error = run(&server, dir.path(), "apps status --app api --json")
+            .await
+            .unwrap_err();
+        let output = crate::error::to_json(&error);
+        assert_eq!(output["error"]["code"], "unreachable");
+        assert!(output["error"].get("status").is_none());
+        let calls = server.requests();
+        assert_eq!(calls.len(), 2);
+        assert!(calls.iter().all(
+            |req| req.method == "GET" && req.target == "/v1/applications?search=api&limit=100"
+        ));
+    }
+
+    #[tokio::test]
+    async fn app_status_retries_only_the_failed_read_once_and_preserves_errors() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        for status in [200, 503, 403] {
+            let first = AtomicBool::new(true);
+            let server = TestServer::start(move |req| match req.target.as_str() {
+                "/v1/applications/app_1" => Reply::json(200,json!({
+                    "id":"app_1","name":"api","region_id":"reg_1","status":"active","workloads":[],
+                    "application":{"type":"service","source":{"type":"git"},"last_skipped_push":{
+                        "reason":"watch_paths","branch":"main","sha":"abc","received_at":"2027-01-01T00:00:00Z"
+                    }}
+                })),
+                "/v1/applications/app_1/instances" if status==200 && first.swap(false,Ordering::Relaxed) => Reply::new(502,""),
+                "/v1/applications/app_1/instances" => Reply::json(status,json!([])),
+                _ => panic!("unexpected {}",req.target),
+            }).await;
+            let dir = tempfile::tempdir().unwrap();
+            let result = run(&server, dir.path(), "apps status --app app_1").await;
+            if status == 200 {
+                result.unwrap();
+            } else {
+                let err = crate::error::to_json(&result.unwrap_err());
+                assert_eq!(err["error"]["status"], status);
+                assert_eq!(
+                    err["error"]["code"],
+                    if status == 503 {
+                        "gateway_error"
+                    } else {
+                        "api_error"
+                    }
+                );
+            }
+            let calls = server.requests();
+            assert_eq!(
+                calls
+                    .iter()
+                    .filter(|r| r.target.ends_with("/instances"))
+                    .count(),
+                if status == 403 { 1 } else { 2 }
+            );
+            assert!(calls.iter().all(|req| req.method == "GET"));
+            assert!(calls.iter().filter(|r| r.target.ends_with("app_1")).count() <= 1);
+        }
+    }
+
+    #[tokio::test]
     async fn transient_gateway_errors_only_retry_status_reads() {
         use std::sync::atomic::{AtomicBool, Ordering};
         for fail_start in [true, false] {

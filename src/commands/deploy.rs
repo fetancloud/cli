@@ -12,9 +12,8 @@ use crate::api::{Application, Deployment};
 use crate::commands::apps::upload_source;
 use crate::commands::logs::{LogEntry, LogFilters};
 use crate::context::{AppScope, Context};
-use crate::error::{ApiError, CliError, DeploymentContext};
+use crate::error::{CliError, DeploymentContext, transient_gateway_error};
 use crate::sse::SseReader;
-use reqwest::StatusCode;
 
 #[derive(Debug, Args)]
 pub struct DeployArgs {
@@ -125,15 +124,6 @@ async fn start(
         .post(&["applications", &app.id, "deployments"], body)
         .await?;
     Ok(created.id)
-}
-
-fn transient_gateway_error(err: &anyhow::Error) -> bool {
-    matches!(
-        err.downcast_ref::<ApiError>().map(|error| error.status),
-        Some(
-            StatusCode::BAD_GATEWAY | StatusCode::SERVICE_UNAVAILABLE | StatusCode::GATEWAY_TIMEOUT
-        )
-    )
 }
 
 /// Prints the build logs until the deployment is live.
