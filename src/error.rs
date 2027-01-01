@@ -15,9 +15,13 @@ pub enum CliError {
     #[error("Your session expired. Run `fetan login`.")]
     SessionExpired,
     #[error(
-        "Your session is too old for this action. Run `fetan login` to sign in again, or update FETAN_TOKEN, then retry."
+        "Your session is too old for this action. Run `fetan login` to sign in again, update FETAN_TOKEN, or pass `--reauth` to `fetan tokens create` to approve a new session."
     )]
     ReauthRequired,
+    #[error(
+        "Your session came from FETAN_TOKEN, which `--reauth` won't replace. Update FETAN_TOKEN with a fresh token, then retry."
+    )]
+    ReauthEnvToken,
     #[error("This directory isn't linked to an application. Run `fetan link`.")]
     NotLinked,
     #[error("Pass --yes to confirm in non-interactive mode.")]
@@ -37,7 +41,7 @@ impl CliError {
         match self {
             Self::NotSignedIn => "not_signed_in",
             Self::SessionExpired => "session_expired",
-            Self::ReauthRequired => "reauth_required",
+            Self::ReauthRequired | Self::ReauthEnvToken => "reauth_required",
             Self::NotLinked => "not_linked",
             Self::ConfirmationRequired => "confirmation_required",
             Self::InputRequired(_) => "input_required",

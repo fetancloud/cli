@@ -33,6 +33,9 @@ pub struct CreateArgs {
     /// When the token expires (for example 30d, 90d, or 1y)
     #[arg(long, value_name = "DURATION", value_parser = parse_expiry)]
     expiry: Option<u64>,
+    /// If the saved session is stale, print approval details to stderr and wait
+    #[arg(long)]
+    reauth: bool,
 }
 
 #[derive(Serialize)]
@@ -131,11 +134,15 @@ where
     RFut: Future<Output = Result<()>>,
 {
     let api = ctx.team().await?;
+    let team_id = api.team_id.clone();
     match action(api).await {
         Err(err) if is_stale_session(&err) => {
             reauth().await?;
-            let api = ctx.team().await?;
-            action(api).await
+            action(ApiClient {
+                team_id,
+                ..ctx.signed_in()?
+            })
+            .await
         }
         result => result,
     }
@@ -149,19 +156,34 @@ where
     with_reauth(ctx, action, || reauth_interactive(ctx)).await
 }
 
+async fn reauth_for_create(ctx: &Context, allow_device_flow: bool) -> Result<()> {
+    if !allow_device_flow {
+        return reauth_interactive(ctx).await;
+    }
+    if ctx.store.env_token.is_some() {
+        return Err(CliError::ReauthEnvToken.into());
+    }
+    account::reauth_device(ctx).await
+}
+
 async fn create(ctx: &Context, args: CreateArgs) -> Result<()> {
     let name = args.name;
     let expires_in = args.expiry;
-    let response = run_with_reauth(ctx, |api| {
-        let body = NewToken {
-            name: name.clone(),
-            expires_in,
-        };
-        async move {
-            api.post::<Value>(&["organizations", "api-keys"], body)
-                .await
-        }
-    })
+    let allow_device_flow = args.reauth;
+    let response = with_reauth(
+        ctx,
+        |api| {
+            let body = NewToken {
+                name: name.clone(),
+                expires_in,
+            };
+            async move {
+                api.post::<Value>(&["organizations", "api-keys"], body)
+                    .await
+            }
+        },
+        || reauth_for_create(ctx, allow_device_flow),
+    )
     .await?;
     ctx.show(response, |created: Created| {
         let name = created.name.unwrap_or(name);
@@ -228,6 +250,7 @@ async fn revoke(ctx: &Context, id: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use std::path::Path;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use serde_json::{Value, json};
 
@@ -253,6 +276,24 @@ mod tests {
             },
             api: ApiClient::new(&server.url("/v1")).unwrap(),
         }
+    }
+
+    fn saved_session(server: &TestServer, dir: &Path) -> Context {
+        let mut ctx = context(server, dir);
+        ctx.store.env_token = None;
+        ctx.store.save_token("old".to_owned()).unwrap();
+        ctx
+    }
+
+    fn stale_session() -> Reply {
+        Reply::json(
+            403,
+            json!({
+                "code": "FORBIDDEN",
+                "message": "Your session is too old for this action.",
+                "reason": { "type": "SESSION_NOT_FRESH" },
+            }),
+        )
     }
 
     #[test]
@@ -285,6 +326,7 @@ mod tests {
         Command::Create(CreateArgs {
             name: "ci".to_owned(),
             expiry: Some(30 * 86_400),
+            reauth: false,
         })
         .run(&ctx)
         .await
@@ -315,6 +357,7 @@ mod tests {
         Command::Create(CreateArgs {
             name: "ci".to_owned(),
             expiry: None,
+            reauth: false,
         })
         .run(&ctx)
         .await
@@ -425,18 +468,16 @@ mod tests {
         let err = Command::Create(CreateArgs {
             name: "ci".to_owned(),
             expiry: None,
+            reauth: false,
         })
         .run(&ctx)
         .await
         .unwrap_err();
         let json = to_json(&err);
         assert_eq!(json["error"]["code"], "reauth_required");
-        assert!(
-            json["error"]["message"]
-                .as_str()
-                .unwrap()
-                .contains("fetan login")
-        );
+        let message = json["error"]["message"].as_str().unwrap();
+        assert!(message.contains("fetan login"));
+        assert!(message.contains("--reauth"));
         assert_eq!(server.requests().len(), 1);
     }
 
@@ -481,5 +522,212 @@ mod tests {
         assert_eq!(requests[0].headers["authorization"], "Bearer old");
         assert_eq!(requests[1].headers["authorization"], "Bearer fresh");
         assert_eq!(requests[1].headers["fetan-team"], "team_1");
+    }
+
+    #[tokio::test]
+    async fn create_with_reauth_approves_device_flow_and_retries_with_team() {
+        let seen = AtomicUsize::new(0);
+        let server = TestServer::start(move |request| {
+            match (request.method.as_str(), request.target.as_str()) {
+                ("POST", "/v1/organizations/api-keys") => {
+                    match request.headers.get("authorization").map(String::as_str) {
+                        Some("Bearer old") => stale_session(),
+                        Some("Bearer fresh") => Reply::json(
+                            200,
+                            json!({
+                                "id": "akey_1",
+                                "name": "ci",
+                                "key": "fetan_secret",
+                            }),
+                        ),
+                        _ => Reply::new(401, ""),
+                    }
+                }
+                ("POST", "/v1/accounts/device/code") => Reply::json(
+                    200,
+                    json!({
+                        "device_code": "device_1",
+                        "user_code": "ABCD-EFGH",
+                        "verification_uri_complete": "https://fetan.cloud/device?code=ABCD-EFGH",
+                        "expires_in": 600,
+                        "interval": 0,
+                    }),
+                ),
+                ("POST", "/v1/accounts/device/token") => {
+                    if seen.fetch_add(1, Ordering::SeqCst) == 0 {
+                        Reply::json(
+                            400,
+                            json!({
+                                "error": "authorization_pending",
+                                "error_description": "Not yet",
+                            }),
+                        )
+                    } else {
+                        Reply::json(200, json!({ "access_token": "fresh" }))
+                    }
+                }
+                _ => Reply::new(404, ""),
+            }
+        })
+        .await;
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = saved_session(&server, dir.path());
+        Command::Create(CreateArgs {
+            name: "ci".to_owned(),
+            expiry: None,
+            reauth: true,
+        })
+        .run(&ctx)
+        .await
+        .unwrap();
+
+        let requests = server.requests();
+        assert_eq!(requests.len(), 5);
+        assert_eq!(requests[0].headers["authorization"], "Bearer old");
+        assert_eq!(requests[0].headers["fetan-team"], "team_1");
+        assert_eq!(requests[1].method, "POST");
+        assert_eq!(requests[1].target, "/v1/accounts/device/code");
+        assert!(!requests[1].headers.contains_key("authorization"));
+        let body: Value = serde_json::from_slice(&requests[1].body).unwrap();
+        assert_eq!(body, json!({ "client_id": "fetan-cli" }));
+        assert_eq!(requests[2].target, "/v1/accounts/device/token");
+        let body: Value = serde_json::from_slice(&requests[2].body).unwrap();
+        assert_eq!(body["device_code"], "device_1");
+        assert_eq!(body["client_id"], "fetan-cli");
+        assert_eq!(requests[3].target, "/v1/accounts/device/token");
+        assert_eq!(requests[4].target, "/v1/organizations/api-keys");
+        assert_eq!(requests[4].headers["authorization"], "Bearer fresh");
+        assert_eq!(requests[4].headers["fetan-team"], "team_1");
+        let body: Value = serde_json::from_slice(&requests[4].body).unwrap();
+        assert_eq!(body, json!({ "name": "ci" }));
+        assert_eq!(ctx.store.saved_token().unwrap().as_deref(), Some("fresh"));
+    }
+
+    #[tokio::test]
+    async fn create_without_reauth_keeps_failing_for_json_saved_session() {
+        let server = TestServer::start(|_| stale_session()).await;
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = saved_session(&server, dir.path());
+        let err = Command::Create(CreateArgs {
+            name: "ci".to_owned(),
+            expiry: None,
+            reauth: false,
+        })
+        .run(&ctx)
+        .await
+        .unwrap_err();
+        assert_eq!(to_json(&err)["error"]["code"], "reauth_required");
+        assert_eq!(server.requests().len(), 1);
+        assert_eq!(ctx.store.saved_token().unwrap().as_deref(), Some("old"));
+    }
+
+    #[tokio::test]
+    async fn create_with_reauth_never_replaces_fetan_token() {
+        let server = TestServer::start(|_| stale_session()).await;
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = context(&server, dir.path());
+        ctx.store.save_token("saved".to_owned()).unwrap();
+        let err = Command::Create(CreateArgs {
+            name: "ci".to_owned(),
+            expiry: None,
+            reauth: true,
+        })
+        .run(&ctx)
+        .await
+        .unwrap_err();
+        let json = to_json(&err);
+        assert_eq!(json["error"]["code"], "reauth_required");
+        assert!(
+            json["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("FETAN_TOKEN")
+        );
+        let requests = server.requests();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].headers["authorization"], "Bearer tok_1");
+        assert_eq!(ctx.store.saved_token().unwrap().as_deref(), Some("saved"));
+    }
+
+    #[tokio::test]
+    async fn create_with_reauth_only_reacts_to_session_not_fresh() {
+        let server = TestServer::start(|_| {
+            Reply::json(
+                403,
+                json!({
+                    "code": "FORBIDDEN",
+                    "message": "No access to this organization.",
+                }),
+            )
+        })
+        .await;
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = saved_session(&server, dir.path());
+        let err = Command::Create(CreateArgs {
+            name: "ci".to_owned(),
+            expiry: None,
+            reauth: true,
+        })
+        .run(&ctx)
+        .await
+        .unwrap_err();
+        assert_eq!(to_json(&err)["error"]["code"], "forbidden");
+        assert_eq!(server.requests().len(), 1);
+        assert_eq!(ctx.store.saved_token().unwrap().as_deref(), Some("old"));
+    }
+
+    #[tokio::test]
+    async fn create_with_reauth_retries_only_once_after_approval() {
+        let server = TestServer::start(|request| {
+            match (request.method.as_str(), request.target.as_str()) {
+                ("POST", "/v1/organizations/api-keys") => stale_session(),
+                ("POST", "/v1/accounts/device/code") => Reply::json(
+                    200,
+                    json!({
+                        "device_code": "device_1",
+                        "user_code": "ABCD-EFGH",
+                        "verification_uri_complete": "https://fetan.cloud/device?code=ABCD-EFGH",
+                        "expires_in": 600,
+                        "interval": 0,
+                    }),
+                ),
+                ("POST", "/v1/accounts/device/token") => {
+                    Reply::json(200, json!({ "access_token": "fresh" }))
+                }
+                _ => Reply::new(404, ""),
+            }
+        })
+        .await;
+        let dir = tempfile::tempdir().unwrap();
+        let mut ctx = saved_session(&server, dir.path());
+        ctx.globals.json = false;
+        let err = Command::Create(CreateArgs {
+            name: "ci".to_owned(),
+            expiry: None,
+            reauth: true,
+        })
+        .run(&ctx)
+        .await
+        .unwrap_err();
+        assert_eq!(to_json(&err)["error"]["code"], "forbidden");
+        let requests = server.requests();
+        assert_eq!(requests.len(), 4);
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|request| request.target == "/v1/organizations/api-keys")
+                .count(),
+            2
+        );
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|request| request.target == "/v1/accounts/device/code")
+                .count(),
+            1
+        );
+        assert_eq!(requests[0].headers["authorization"], "Bearer old");
+        assert_eq!(requests[3].headers["authorization"], "Bearer fresh");
+        assert_eq!(ctx.store.saved_token().unwrap().as_deref(), Some("fresh"));
     }
 }

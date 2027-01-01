@@ -1,3 +1,4 @@
+use std::io::{self, Write};
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, ensure};
@@ -21,25 +22,39 @@ struct DeviceCode {
 }
 
 pub async fn login(ctx: &Context) -> Result<()> {
-    let code: DeviceCode = ctx
-        .api
-        .post(
-            &["accounts", "device", "code"],
-            json!({ "client_id": CLIENT_ID }),
-        )
-        .await?;
+    let code = request_device_code(ctx).await?;
     println!(
         "Open {} and confirm the code {}.",
         code.verification_uri_complete, code.user_code
     );
     let _ = open::that_detached(&code.verification_uri_complete);
     ctx.note("Waiting for approval...");
-    ctx.store.save_token(wait_for_token(ctx, &code).await?)?;
+    ctx.store
+        .save_token(wait_for_token(ctx, &code, "Run `fetan login` again.").await?)?;
     println!("Signed in.");
     Ok(())
 }
 
-async fn wait_for_token(ctx: &Context, code: &DeviceCode) -> Result<String> {
+async fn request_device_code(ctx: &Context) -> Result<DeviceCode> {
+    ctx.api
+        .post(
+            &["accounts", "device", "code"],
+            json!({ "client_id": CLIENT_ID }),
+        )
+        .await
+}
+
+fn device_approval_event(code: &DeviceCode) -> Value {
+    json!({
+        "event": "device_approval",
+        "approvalUrl": code.verification_uri_complete,
+        "userCode": code.user_code,
+        "expiresIn": code.expires_in,
+        "interval": code.interval,
+    })
+}
+
+async fn wait_for_token(ctx: &Context, code: &DeviceCode, expiry_hint: &str) -> Result<String> {
     #[derive(Deserialize)]
     struct Token {
         access_token: String,
@@ -54,10 +69,7 @@ async fn wait_for_token(ctx: &Context, code: &DeviceCode) -> Result<String> {
     let mut interval = Duration::from_secs(code.interval.max(1));
     loop {
         sleep(interval).await;
-        ensure!(
-            Instant::now() < deadline,
-            "The code expired. Run `fetan login` again."
-        );
+        ensure!(Instant::now() < deadline, "The code expired. {expiry_hint}");
         let err = match ctx
             .api
             .post::<Token>(&["accounts", "device", "token"], &body)
@@ -81,6 +93,27 @@ async fn wait_for_token(ctx: &Context, code: &DeviceCode) -> Result<String> {
 pub async fn reauth(ctx: &Context) -> Result<()> {
     ctx.note("Your session is too old for this action. Signing in again...");
     login(ctx).await
+}
+
+/// Signs in again without a browser or stdout output for non-interactive commands.
+/// Approval details go to stderr so stdout stays reserved for the command result.
+pub async fn reauth_device(ctx: &Context) -> Result<()> {
+    let code = request_device_code(ctx).await?;
+    if ctx.globals.json {
+        let event = device_approval_event(&code);
+        let mut stderr = io::stderr().lock();
+        serde_json::to_writer(&mut stderr, &event)?;
+        writeln!(stderr)?;
+        stderr.flush()?;
+    } else {
+        eprintln!(
+            "Open {} and confirm the code {}. Waiting for approval...",
+            code.verification_uri_complete, code.user_code
+        );
+    }
+    ctx.store
+        .save_token(wait_for_token(ctx, &code, "Run the command again with `--reauth`.").await?)?;
+    Ok(())
 }
 
 pub async fn logout(ctx: &Context) -> Result<()> {
@@ -115,4 +148,30 @@ pub async fn whoami(ctx: &Context) -> Result<()> {
         println!("{}", user.email);
         Ok(())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn describes_the_device_approval_event() {
+        let code = DeviceCode {
+            device_code: "secret".to_owned(),
+            user_code: "ABCD-EFGH".to_owned(),
+            verification_uri_complete: "https://fetan.cloud/device?code=ABCD-EFGH".to_owned(),
+            expires_in: 600,
+            interval: 5,
+        };
+        assert_eq!(
+            device_approval_event(&code),
+            json!({
+                "event": "device_approval",
+                "approvalUrl": "https://fetan.cloud/device?code=ABCD-EFGH",
+                "userCode": "ABCD-EFGH",
+                "expiresIn": 600,
+                "interval": 5,
+            })
+        );
+    }
 }
