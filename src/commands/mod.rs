@@ -1,6 +1,7 @@
 mod account;
 mod ai;
 mod apps;
+mod connections;
 mod cron;
 mod db;
 mod deploy;
@@ -88,6 +89,9 @@ pub enum Command {
     /// Manage domains
     #[command(subcommand)]
     Domains(domains::Command),
+    /// Manage application connections
+    #[command(subcommand)]
+    Connections(connections::Command),
     /// Manage databases
     #[command(subcommand)]
     Db(db::Command),
@@ -135,6 +139,7 @@ impl Command {
             Self::Deployments(command) => command.run(ctx).await,
             Self::Env(command) => command.run(ctx).await,
             Self::Domains(command) => command.run(ctx).await,
+            Self::Connections(command) => command.run(ctx).await,
             Self::Db(command) => command.run(ctx).await,
             Self::Cron(command) => command.run(ctx).await,
             Self::Volumes(command) => command.run(ctx).await,
@@ -276,6 +281,28 @@ mod tests {
                     .unwrap();
             assert_eq!(project["applicationId"], "app_1");
         }
+    }
+
+    #[tokio::test]
+    async fn connects_a_database_without_fetching_its_credentials() {
+        let server = TestServer::start(|req| match (req.method.as_str(), req.target.as_str()) {
+            ("GET", "/v1/databases?search=main&limit=100") => Reply::json(200, json!({"items":[{"id":"db_2","name":"main-old"},{"id":"db_1","name":"main"}]})),
+            ("GET", "/v1/applications/app_1/connections") => Reply::json(200, json!([{"id":"conn_1","target":{"name":"main","kind":"database"},"variable":"DATABASE_URL"}])),
+            ("POST", "/v1/applications/app_1/connections") | ("DELETE","/v1/applications/app_1/connections/conn_1") => Reply::json(200,json!({"id":"conn_1","name":"main"})),
+            other => panic!("Unexpected request {other:?}"),
+        }).await;
+        let dir = tempfile::tempdir().unwrap();
+        for command in ["add main", "ls", "rm main --yes"] {
+            run(
+                &server,
+                dir.path(),
+                &format!("connections {command} --app app_1 --json"),
+            )
+            .await
+            .unwrap();
+        }
+        let body: Value = serde_json::from_slice(&server.requests()[1].body).unwrap();
+        assert_eq!(body, json!({"targetId":"db_1","prefix":"DATABASE"}));
     }
 
     #[tokio::test]
