@@ -499,73 +499,60 @@ async fn change_source(ctx: &Context, args: SourceArgs) -> Result<()> {
 
     let scope = ctx.app(args.id).await?;
     let app = scope.get().await?;
-    let current = app.application.source;
-    let source = if let Some(image) = args.image {
-        let mut source = image_source(&image);
-        if let Some(credential) = current.get("credential_id") {
-            source["credential_id"] = credential.clone();
+    let mut source = app.application.source;
+    if let Some(image) = args.image {
+        let mut next = image_source(&image);
+        if let Some(credential) = source.get("credential_id") {
+            next["credential_id"] = credential.clone();
         }
-        source
+        source = next;
     } else {
-        let (root_dir, build) = if current["type"] == "image" {
+        let (root, mut build) = if source["type"] == "image" {
             (
                 json!(""),
                 json!({ "command": "", "builder": { "type": "fetanbuild" } }),
             )
         } else {
-            (current["root_dir"].clone(), current["build"].clone())
+            (source["root_dir"].take(), source["build"].take())
         };
-        let mut source = if let Some(repository) = args.git {
-            let git = integrations::resolve(
+        if let Some(repository) = args.git {
+            source = integrations::source(
                 &scope.api,
                 &repository,
                 args.installation.as_deref(),
                 args.branch.as_deref(),
-                &current,
+                &source,
             )
             .await?;
-            let was_git = current["type"] == "git";
-            json!({
-                "type": "git",
-                "provider": git.provider,
-                "installation_id": git.installation_id,
-                "repository": git.repository,
-                "branch": git.branch,
-                "root_dir": args.root.map_or(root_dir, |root| json!(root.trim().trim_matches('/'))),
-                "auto_deploy": if was_git { current["auto_deploy"].clone() } else { json!(true) },
-                "watch_paths": if was_git { current["watch_paths"].clone() } else { json!([]) },
-                "build": build,
-            })
         } else if let Some(dir) = args.dir {
-            json!({
+            source = json!({
                 "type": "archive",
                 "object": upload_source(ctx, &scope.api, &app.region_id, &dir).await?,
                 "filename": "source.zip",
-                "root_dir": root_dir,
-                "build": build,
-            })
+            });
         } else {
             anyhow::ensure!(
-                current["type"] != "image",
+                source["type"] != "image",
                 "{} deploys an image. Add --dir or --git to build from source.",
                 app.name
             );
-            current
-        };
+        }
         if let Some(command) = args.build_command {
-            source["build"]["command"] = command.into();
+            build["command"] = command.into();
         }
         if let Some(path) = args.dockerfile {
-            source["build"]["builder"] = dockerfile_builder(path, args.target);
+            build["builder"] = dockerfile_builder(path, args.target);
         } else if let Some(target) = args.target {
-            let builder = &mut source["build"]["builder"];
-            let path = builder["path"].as_str().unwrap_or("Dockerfile").to_owned();
-            *builder = dockerfile_builder(path, Some(target));
+            let path = build["builder"]["path"].as_str().unwrap_or("Dockerfile");
+            build["builder"] = dockerfile_builder(path.to_owned(), Some(target));
         } else if args.no_dockerfile {
-            source["build"]["builder"] = json!({ "type": "fetanbuild" });
+            build["builder"] = json!({ "type": "fetanbuild" });
         }
-        source
-    };
+        source["root_dir"] = args
+            .root
+            .map_or(root, |dir| dir.trim().trim_matches('/').into());
+        source["build"] = build;
+    }
     let body = json!({ "source": source, "deploy": !args.no_deploy });
     let response: Value = scope.api.patch(&["applications", &app.id], body).await?;
     ctx.show(response, |updated: Updated| {
