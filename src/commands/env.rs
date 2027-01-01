@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result, bail, ensure};
 use clap::{Args, Subcommand};
 use futures_util::{StreamExt, TryStreamExt, stream};
 use serde::{Deserialize, Serialize};
@@ -193,6 +193,7 @@ async fn set(ctx: &Context, options: SaveOptions, assignments: &[String]) -> Res
             value = io::read_to_string(io::stdin())?;
             let line_length = value.trim_end_matches(['\r', '\n']).len();
             value.truncate(line_length);
+            ensure!(!value.is_empty(), "There was no value for {key} on stdin.");
         }
         variables.push((key.to_owned(), value));
     }
