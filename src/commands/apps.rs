@@ -10,7 +10,7 @@ use crate::api::{
     ApiClient, Application, ApplicationConfig, Hostnames, Named, Page, PresignedUpload, pick_region,
 };
 use crate::archive::create_archive;
-use crate::commands::{SIZES, connections};
+use crate::commands::{SIZES, connections, integrations};
 use crate::context::Context;
 use crate::output::{format_bytes, or_dash, print_fields, print_table};
 use crate::prompt;
@@ -129,7 +129,7 @@ pub struct ScaleArgs {
 #[derive(Debug, Args)]
 #[command(group(
     ArgGroup::new("change")
-        .args(["image", "dir", "dockerfile", "no_dockerfile", "build_command"])
+        .args(["image", "dir", "git", "target", "dockerfile", "no_dockerfile", "build_command"])
         .required(true)
         .multiple(true)
 ))]
@@ -137,16 +137,28 @@ pub struct SourceArgs {
     /// Application id or name
     id: Option<String>,
     /// Deploy from a container image
-    #[arg(long, conflicts_with_all = ["dir", "dockerfile", "no_dockerfile", "build_command"])]
+    #[arg(long, conflicts_with_all = ["dir", "git", "target", "dockerfile", "no_dockerfile", "build_command"])]
     image: Option<String>,
     /// Deploy from an upload of this directory
     #[arg(long)]
     dir: Option<PathBuf>,
+    /// Deploy from a connected Git repository
+    #[arg(long, conflicts_with = "dir", value_name = "OWNER/REPO")]
+    git: Option<String>,
+    /// Git installation id from `fetan integrations ls`
+    #[arg(long, requires = "git")]
+    installation: Option<String>,
+    /// Git branch (defaults to the current branch or repository default)
+    #[arg(long, requires = "git")]
+    branch: Option<String>,
+    /// Project directory in the repository (/ for the repository root)
+    #[arg(long, requires = "git")]
+    root: Option<String>,
     /// Build with this Dockerfile
     #[arg(long)]
     dockerfile: Option<String>,
     /// Build this stage of a multi-stage Dockerfile
-    #[arg(long, requires = "dockerfile")]
+    #[arg(long, conflicts_with = "no_dockerfile")]
     target: Option<String>,
     /// Build with FetanBuild instead of a Dockerfile
     #[arg(long, conflicts_with = "dockerfile")]
@@ -464,36 +476,60 @@ async fn change_source(ctx: &Context, args: SourceArgs) -> Result<()> {
         }
         source
     } else {
-        let mut source = match args.dir {
-            Some(dir) => {
-                let (root_dir, build) = if current["type"] == "image" {
-                    let build = json!({ "command": "", "builder": { "type": "fetanbuild" } });
-                    (json!(""), build)
-                } else {
-                    (current["root_dir"].clone(), current["build"].clone())
-                };
-                json!({
-                    "type": "archive",
-                    "object": upload_source(ctx, &scope.api, &app.region_id, &dir).await?,
-                    "filename": "source.zip",
-                    "root_dir": root_dir,
-                    "build": build,
-                })
-            }
-            None => {
-                anyhow::ensure!(
-                    current["type"] != "image",
-                    "{} deploys a container image, which isn't built. Add --dir to build from a directory.",
-                    app.name
-                );
-                current
-            }
+        let (root_dir, build) = if current["type"] == "image" {
+            (
+                json!(""),
+                json!({ "command": "", "builder": { "type": "fetanbuild" } }),
+            )
+        } else {
+            (current["root_dir"].clone(), current["build"].clone())
+        };
+        let mut source = if let Some(repository) = args.git {
+            let git = integrations::resolve(
+                &scope.api,
+                &repository,
+                args.installation.as_deref(),
+                args.branch.as_deref(),
+                &current,
+            )
+            .await?;
+            let was_git = current["type"] == "git";
+            json!({
+                "type": "git",
+                "provider": git.provider,
+                "installation_id": git.installation_id,
+                "repository": git.repository,
+                "branch": git.branch,
+                "root_dir": args.root.map_or(root_dir, |root| json!(root.trim().trim_matches('/'))),
+                "auto_deploy": if was_git { current["auto_deploy"].clone() } else { json!(true) },
+                "watch_paths": if was_git { current["watch_paths"].clone() } else { json!([]) },
+                "build": build,
+            })
+        } else if let Some(dir) = args.dir {
+            json!({
+                "type": "archive",
+                "object": upload_source(ctx, &scope.api, &app.region_id, &dir).await?,
+                "filename": "source.zip",
+                "root_dir": root_dir,
+                "build": build,
+            })
+        } else {
+            anyhow::ensure!(
+                current["type"] != "image",
+                "{} deploys an image. Add --dir or --git to build from source.",
+                app.name
+            );
+            current
         };
         if let Some(command) = args.build_command {
             source["build"]["command"] = command.into();
         }
         if let Some(path) = args.dockerfile {
             source["build"]["builder"] = dockerfile_builder(path, args.target);
+        } else if let Some(target) = args.target {
+            let builder = &mut source["build"]["builder"];
+            let path = builder["path"].as_str().unwrap_or("Dockerfile").to_owned();
+            *builder = dockerfile_builder(path, Some(target));
         } else if args.no_dockerfile {
             source["build"]["builder"] = json!({ "type": "fetanbuild" });
         }
