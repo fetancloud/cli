@@ -1,8 +1,7 @@
 use anyhow::{Context as _, Result, ensure};
 use clap::Subcommand;
 use serde::Deserialize;
-use serde::de::DeserializeOwned;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::api::ApiClient;
 use crate::context::Context;
@@ -50,14 +49,16 @@ struct Branch {
     default: bool,
 }
 
-pub struct GitSource {
-    pub installation_id: String,
-    pub provider: String,
-    pub repository: String,
-    pub branch: String,
+const INSTALLATIONS: &[&str] = &["git", "installations"];
+const CONNECT: &str = "Connect a Git account in the console and share it with this team.";
+
+fn repositories(id: &str) -> [&str; 4] {
+    ["git", "installations", id, "repositories"]
 }
 
-const INSTALLATIONS: &[&str] = &["git", "installations"];
+fn branches(id: &str) -> [&str; 4] {
+    ["git", "installations", id, "branches"]
+}
 
 impl Command {
     pub async fn run(self, ctx: &Context) -> Result<()> {
@@ -65,7 +66,7 @@ impl Command {
         match self {
             Self::Ls => ctx.list(
                 api.get(INSTALLATIONS, ()).await?,
-                "Connect a Git account in the console and share it with this team.",
+                CONNECT,
                 ["INSTALLATION", "PROVIDER", "ACCOUNT", "TYPE"],
                 |i: Installation| [i.id, i.provider, i.account_login, i.account_type],
             ),
@@ -73,7 +74,8 @@ impl Command {
                 installation,
                 search,
             } => ctx.list(
-                repositories(&api, &installation, search.as_deref()).await?,
+                api.get(&repositories(&installation), [("search", search)])
+                    .await?,
                 "No repositories found.",
                 ["REPOSITORY", "DEFAULT BRANCH", "PRIVATE"],
                 |r: Repository| [r.full_name, r.default_branch, yes_no(r.private)],
@@ -82,7 +84,8 @@ impl Command {
                 installation,
                 repository,
             } => ctx.list(
-                branches(&api, &installation, &repository).await?,
+                api.get(&branches(&installation), [("repository", repository)])
+                    .await?,
                 "No branches found.",
                 ["BRANCH", "DEFAULT"],
                 |b: Branch| [b.name, yes_no(b.default)],
@@ -91,80 +94,57 @@ impl Command {
     }
 }
 
-async fn repositories<T: DeserializeOwned>(
-    api: &ApiClient,
-    id: &str,
-    search: Option<&str>,
-) -> Result<Vec<T>> {
-    api.get(
-        &["git", "installations", id, "repositories"],
-        [("search", search)],
-    )
-    .await
-}
-
-async fn branches<T: DeserializeOwned>(
-    api: &ApiClient,
-    id: &str,
-    repository: &str,
-) -> Result<Vec<T>> {
-    api.get(
-        &["git", "installations", id, "branches"],
-        [("repository", repository)],
-    )
-    .await
-}
-
 fn installation(
-    mut accounts: Vec<Installation>,
+    accounts: Vec<Installation>,
     id: Option<&str>,
     owner: &str,
-) -> Result<Installation> {
+) -> Result<Installation, CliError> {
     if let Some(id) = id {
         return accounts.into_iter().find(|i| i.id == id).ok_or_else(|| {
             CliError::NotFound(format!(
                 "Active installation {id} for this team (see `fetan integrations ls`)"
             ))
-            .into()
         });
     }
     if accounts.is_empty() {
-        return Err(CliError::InputRequired(
-            "Connect a Git account in the console and share it with this team.".into(),
-        )
-        .into());
+        return Err(CliError::InputRequired(CONNECT.into()));
     }
     // GitLab user credentials can also access groups and nested namespaces.
-    accounts.retain(|i| i.provider == "gitlab" || i.account_login.eq_ignore_ascii_case(owner));
-    ensure!(accounts.len() <= 1, CliError::InputRequired(
-        "Several Git accounts may have access. Run `fetan integrations ls` and pass --installation <id>.".into()
-    ));
-    accounts.pop().ok_or_else(|| {
+    let mut matches = accounts
+        .into_iter()
+        .filter(|i| i.provider == "gitlab" || i.account_login.eq_ignore_ascii_case(owner));
+    let account = matches.next().ok_or_else(|| {
         CliError::NotFound(format!(
             "Git installation for {owner} (see `fetan integrations ls`)"
         ))
-        .into()
-    })
+    })?;
+    if matches.next().is_some() {
+        return Err(CliError::InputRequired(
+            "Several Git accounts may have access. Run `fetan integrations ls` and pass --installation <id>.".into(),
+        ));
+    }
+    Ok(account)
 }
 
-pub async fn resolve(
+pub async fn source(
     api: &ApiClient,
     repository: &str,
     id: Option<&str>,
     branch: Option<&str>,
     current: &Value,
-) -> Result<GitSource> {
+) -> Result<Value> {
     let (owner, _) = repository
         .split_once('/')
+        .filter(|_| {
+            repository
+                .split('/')
+                .all(|part| !matches!(part, "" | "." | ".."))
+        })
         .context("Use --git <owner/repository>.")?;
-    ensure!(
-        repository
-            .split('/')
-            .all(|part| !part.is_empty() && part != "." && part != ".."),
-        "Use --git <owner/repository>."
-    );
     let account = installation(api.get(INSTALLATIONS, ()).await?, id, owner)?;
-    let repos: Vec<Repository> = repositories(api, &account.id, Some(repository)).await?;
+    let repos: Vec<Repository> = api
+        .get(&repositories(&account.id), [("search", repository)])
+        .await?;
     let repo = repos.into_iter()
         .find(|r| r.full_name.eq_ignore_ascii_case(repository))
         .ok_or_else(|| {
@@ -177,15 +157,25 @@ pub async fn resolve(
         current["installation_id"] == account.id && current["repository"] == repo.full_name;
     let previous = current["branch"].as_str().filter(|_| same_repo);
     let wanted = branch.or(previous).unwrap_or(&repo.default_branch);
-    let available: Vec<Branch> = branches(api, &account.id, &repo.full_name).await?;
+    let available: Vec<Branch> = api
+        .get(&branches(&account.id), [("repository", &repo.full_name)])
+        .await?;
     ensure!(
         available.iter().any(|b| b.name == wanted),
         CliError::NotFound(format!("Branch {wanted} in {}", repo.full_name))
     );
-    Ok(GitSource {
-        installation_id: account.id,
-        provider: account.provider,
-        repository: repo.full_name,
-        branch: wanted.to_owned(),
-    })
+    let mut source = json!({
+        "type": "git",
+        "installation_id": account.id,
+        "provider": account.provider,
+        "repository": repo.full_name,
+        "branch": wanted,
+        "auto_deploy": true,
+        "watch_paths": [],
+    });
+    if current["type"] == "git" {
+        source["auto_deploy"] = current["auto_deploy"].clone();
+        source["watch_paths"] = current["watch_paths"].clone();
+    }
+    Ok(source)
 }
