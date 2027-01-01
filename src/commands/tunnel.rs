@@ -3,7 +3,7 @@ use std::net::Ipv4Addr;
 use std::pin::pin;
 use std::time::Duration;
 
-use anyhow::{Context as _, Result, anyhow};
+use anyhow::{Context as _, Result, anyhow, bail};
 use clap::{Args, value_parser};
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
@@ -15,13 +15,14 @@ use tokio_tungstenite::connect_async;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::header::{AUTHORIZATION, USER_AGENT};
 use tokio_tungstenite::tungstenite::http::{HeaderValue, StatusCode};
+use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::{Error, Message};
 use url::Url;
 
 use crate::api::{self, ApiClient};
 use crate::commands::db::{Credentials, find_database};
 use crate::context::Context;
-use crate::error::ApiError;
+use crate::error::{self, ApiError, CliError};
 use crate::output::{print_error, print_json};
 use crate::signal::stop_requested;
 
@@ -62,14 +63,23 @@ pub async fn tunnel(ctx: &Context, api: &ApiClient, args: TunnelArgs) -> Result<
         ctx.note("Press Ctrl+C to close the tunnel.");
     }
 
-    let mut connections = JoinSet::new();
+    let mut connections = JoinSet::<Result<()>>::new();
     let mut stop = pin!(stop_requested());
     loop {
         tokio::select! {
             () = &mut stop => return Ok(()),
             Some(closed) = connections.join_next() => {
                 if let Err(err) = closed? {
-                    print_error(&err);
+                    if matches!(err.downcast_ref::<CliError>(), Some(CliError::SessionExpired))
+                        || matches!(err.downcast_ref::<ApiError>().map(|e| e.status), Some(StatusCode::FORBIDDEN | StatusCode::NOT_FOUND)) {
+                        return Err(err);
+                    }
+                    let err = err.context("Database connection lost. Reconnect your client to the same local port");
+                    if ctx.globals.json {
+                        eprintln!("{}", error::to_json(&err));
+                    } else {
+                        print_error(&err);
+                    }
                 }
             }
             accepted = listener.accept() => match accepted {
@@ -131,7 +141,11 @@ async fn bridge(mut socket: TcpStream, target: Target) -> Result<()> {
             },
             message = agent.next() => match message.transpose()? {
                 Some(Message::Binary(data)) => socket.write_all(&data).await?,
-                Some(Message::Close(_)) | None => {
+                Some(Message::Close(Some(frame))) if frame.code != CloseCode::Normal => {
+                    bail!("The region closed the tunnel (WebSocket {})", u16::from(frame.code));
+                }
+                None => bail!("The region stopped responding without a close frame"),
+                Some(Message::Close(_)) => {
                     socket.shutdown().await?;
                     return Ok(());
                 }
@@ -163,6 +177,32 @@ mod tests {
         let client = TcpStream::connect(listener.local_addr().unwrap());
         let (client, server) = tokio::join!(client, listener.accept());
         (client.unwrap(), server.unwrap().0)
+    }
+
+    #[tokio::test]
+    async fn reports_a_restart_without_replaying_the_connection() {
+        use tokio_tungstenite::tungstenite::protocol::CloseFrame;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let target = Target {
+            url: format!("ws://{}", listener.local_addr().unwrap()),
+            token: "test".into(),
+        };
+        let agent = async {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+            socket
+                .close(Some(CloseFrame {
+                    code: CloseCode::Restart,
+                    reason: "restart".into(),
+                }))
+                .await
+                .unwrap();
+        };
+        let (mut client, socket) = local_connection().await;
+        let (bridged, ()) = tokio::join!(bridge(socket, target), agent);
+        assert!(bridged.unwrap_err().to_string().contains("1012"));
+        assert_eq!(client.read(&mut [0; 1]).await.unwrap(), 0);
     }
 
     #[tokio::test]
