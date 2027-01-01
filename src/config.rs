@@ -6,6 +6,8 @@ use std::time::Duration;
 use anyhow::{Context as _, Result};
 use serde::{Deserialize, Serialize};
 
+use crate::error::CliError;
+
 const PROJECT_FILE: &str = ".fetan/project.json";
 
 /// Links a directory to an application.
@@ -51,7 +53,7 @@ impl Store {
         self.env_token
             .clone()
             .or(self.saved_token()?)
-            .context("You're not signed in. Run `fetan login`.")
+            .ok_or_else(|| CliError::NotSignedIn.into())
     }
 
     pub fn saved_token(&self) -> Result<Option<String>> {

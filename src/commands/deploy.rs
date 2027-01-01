@@ -12,6 +12,7 @@ use crate::api::{Application, Deployment};
 use crate::commands::apps::upload_source;
 use crate::commands::logs::{LogEntry, LogFilters};
 use crate::context::{AppScope, Context};
+use crate::error::CliError;
 use crate::sse::SseReader;
 
 #[derive(Debug, Args)]
@@ -126,8 +127,10 @@ async fn wait_until_live(ctx: &Context, scope: &AppScope, id: &str) -> Result<Va
                 match &*deployment.status {
                     "live" => return Ok(response),
                     status @ ("failed" | "canceled" | "superseded") => {
-                        let error = deployment.error;
-                        bail!(error.unwrap_or_else(|| format!("Deployment {status}.")));
+                        let message = deployment
+                            .error
+                            .unwrap_or_else(|| format!("Deployment {status}."));
+                        bail!(CliError::DeploymentFailed(message));
                     }
                     _ => {}
                 }

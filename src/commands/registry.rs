@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::api::{ApiClient, Named, find};
 use crate::context::Context;
+use crate::error::CliError;
 use crate::output::{format_bytes, or_dash};
 use crate::prompt;
 
@@ -101,7 +102,7 @@ async fn login(ctx: &Context, api: &ApiClient, key: Option<String>) -> Result<()
         None => {
             ensure!(
                 io::stdin().is_terminal(),
-                "Pass --key or set FETAN_REGISTRY_KEY."
+                CliError::InputRequired("Pass --key or set FETAN_REGISTRY_KEY.".to_owned())
             );
             prompt::password("Registry access key")?
         }

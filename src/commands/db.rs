@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use crate::api::{ApiClient, Named, find, pick_region};
 use crate::commands::tunnel::{TunnelArgs, tunnel};
 use crate::context::Context;
+use crate::error::CliError;
 use crate::output::{format_bytes, or_dash, print_error, print_fields};
 use crate::prompt;
 use crate::sql::QueryResult;
@@ -358,7 +359,7 @@ async fn connect(ctx: &Context, api: &ApiClient, args: ConnectArgs) -> Result<()
 
     ensure!(
         io::stdin().is_terminal(),
-        "Pass --sql in non-interactive mode."
+        CliError::InputRequired("Pass --sql in non-interactive mode.".to_owned())
     );
     let (mode, suffix) = if args.write {
         ("read-write", " (rw)")

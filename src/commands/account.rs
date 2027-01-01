@@ -1,13 +1,13 @@
 use std::time::{Duration, Instant};
 
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Result, ensure};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::time::sleep;
 
-use crate::api::{ApiClient, SESSION_EXPIRED};
+use crate::api::ApiClient;
 use crate::context::Context;
-use crate::error::ApiError;
+use crate::error::{ApiError, CliError};
 
 const CLIENT_ID: &str = "fetan-cli";
 
@@ -104,7 +104,7 @@ pub async fn whoami(ctx: &Context) -> Result<()> {
 
     let api = ctx.signed_in()?;
     let session: Option<Session> = api.get(&["accounts", "get-session"], ()).await?;
-    let session = session.context(SESSION_EXPIRED)?;
+    let session = session.ok_or(CliError::SessionExpired)?;
     ctx.show(session.user, |user: User| {
         println!("{}", user.email);
         Ok(())

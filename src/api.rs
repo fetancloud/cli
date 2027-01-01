@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use anyhow::{Context as _, Result, anyhow, ensure};
+use anyhow::{Context as _, Result, ensure};
 use reqwest::header::{CONTENT_LENGTH, CONTENT_TYPE, HeaderMap};
 use reqwest::{Client, Method, RequestBuilder, Response, StatusCode};
 use serde::de::DeserializeOwned;
@@ -9,11 +9,10 @@ use serde_json::Value;
 use tokio::fs::File;
 use url::Url;
 
-use crate::error::ApiError;
+use crate::error::{ApiError, CliError};
 use crate::prompt;
 use crate::sse::SseReader;
 
-pub const SESSION_EXPIRED: &str = "Your session expired. Run `fetan login`.";
 pub const USER_AGENT: &str = concat!("Fetan CLI/", env!("CARGO_PKG_VERSION"));
 
 #[derive(Debug, Clone)]
@@ -124,7 +123,7 @@ impl Application {
         self.workloads
             .iter()
             .find(|workload| workload.id == wanted || workload.name == wanted)
-            .with_context(|| format!("Workload {wanted} was not found on this application."))
+            .ok_or_else(|| CliError::NotFound(format!("Workload {wanted}")).into())
     }
 }
 
@@ -247,9 +246,9 @@ impl ApiClient {
     }
 
     async fn send(&self, request: RequestBuilder) -> Result<Response> {
-        let response = request.send().await.map_err(|err| {
+        let response = request.send().await.map_err(|err| -> anyhow::Error {
             if err.is_connect() || err.is_timeout() {
-                return anyhow!("Couldn't reach Fetan. Check your connection.");
+                return CliError::Unreachable.into();
             }
             err.into()
         })?;
@@ -259,7 +258,7 @@ impl ApiClient {
         }
         ensure!(
             status != StatusCode::UNAUTHORIZED || self.token.is_none(),
-            SESSION_EXPIRED
+            CliError::SessionExpired
         );
         Err(ApiError::new(status, &response.bytes().await?).into())
     }
@@ -276,7 +275,7 @@ pub fn find<T: DeserializeOwned>(kind: &str, items: &[Value], id_or_name: &str) 
     let find_by = |field| items.iter().find(|item| item[field] == *id_or_name);
     let item = find_by("id")
         .or_else(|| find_by("name"))
-        .with_context(|| format!("{kind} {id_or_name} was not found."))?;
+        .ok_or_else(|| CliError::NotFound(format!("{kind} {id_or_name}")))?;
     Ok(T::deserialize(item)?)
 }
 
@@ -288,7 +287,7 @@ pub async fn pick_region(api: &ApiClient, wanted: Option<&str>) -> Result<Region
         return regions
             .into_iter()
             .find(|region| region.id == wanted || region.code == wanted)
-            .with_context(|| format!("Region {wanted} was not found."));
+            .ok_or_else(|| CliError::NotFound(format!("Region {wanted}")).into());
     }
     prompt::pick(
         "Choose a region",
@@ -305,6 +304,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::error::to_json;
     use crate::test_server::{Reply, TestServer};
 
     async fn client(server: &TestServer) -> ApiClient {
@@ -375,6 +375,9 @@ mod tests {
                 json!({ "error": "authorization_pending", "error_description": "Not yet" }),
             ),
             "/v1/unauthorized" => Reply::json(401, json!({ "message": "UNAUTHORIZED" })),
+            "/v1/forbidden" => {
+                Reply::json(403, json!({ "code": "FORBIDDEN", "message": "No access" }))
+            }
             _ => Reply::new(502, "<html>"),
         })
         .await;
@@ -388,7 +391,16 @@ mod tests {
         assert_eq!(err.code.as_deref(), Some("authorization_pending"));
 
         let err = api.get::<Value>(&["unauthorized"], ()).await.unwrap_err();
-        assert_eq!(err.to_string(), SESSION_EXPIRED);
+        assert_eq!(
+            to_json(&err),
+            json!({ "error": {
+                "code": "session_expired",
+                "message": "Your session expired. Run `fetan login`.",
+            } })
+        );
+
+        let err = api.get::<Value>(&["forbidden"], ()).await.unwrap_err();
+        assert_eq!(to_json(&err)["error"]["code"], "forbidden");
 
         let err = api.get::<Value>(&["broken"], ()).await.unwrap_err();
         assert_eq!(err.to_string(), "Request failed with status 502.");

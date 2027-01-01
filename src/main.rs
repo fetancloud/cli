@@ -41,6 +41,7 @@ fn main() -> ExitCode {
         err.exit()
     });
 
+    let json = cli.globals.json;
     let Err(err) = run(cli) else {
         return ExitCode::SUCCESS;
     };
@@ -53,7 +54,11 @@ fn main() -> ExitCode {
     {
         return ExitCode::SUCCESS;
     }
-    output::print_error(&err);
+    if json {
+        eprintln!("{}", error::to_json(&err));
+    } else {
+        output::print_error(&err);
+    }
     ExitCode::FAILURE
 }
 

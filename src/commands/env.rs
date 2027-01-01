@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use crate::api::ApiClient;
 use crate::config::write_private;
 use crate::context::{AppScope, Context};
+use crate::error::CliError;
 use crate::output::{print_json, yes_no};
 
 #[derive(Debug, Subcommand)]
@@ -177,7 +178,7 @@ async fn find_shared(api: &ApiClient, key: &str) -> Result<String> {
         .iter()
         .find(|variable| variable["key"] == key)
         .and_then(|variable| variable["id"].as_str().map(str::to_owned))
-        .with_context(|| format!("Shared variable {key} was not found."))
+        .ok_or_else(|| CliError::NotFound(format!("Shared variable {key}")).into())
 }
 
 async fn set(ctx: &Context, options: SaveOptions, assignments: &[String]) -> Result<()> {
@@ -313,7 +314,7 @@ async fn remove(ctx: &Context, key: &str, shared: bool) -> Result<()> {
         match own {
             Some(index) => (app.api, variables.swap_remove(index).id),
             None if variables.is_empty() => {
-                bail!("Variable {key} was not found on this application.")
+                bail!(CliError::NotFound(format!("Variable {key}")))
             }
             None => {
                 bail!(

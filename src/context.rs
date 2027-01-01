@@ -1,7 +1,7 @@
 use std::fmt::Display;
 use std::io::{self, IsTerminal, Write};
 
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Result, ensure};
 use clap::Args;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::api::{ApiClient, Application, Named, find};
 use crate::config::Store;
+use crate::error::CliError;
 use crate::output::{print_json, print_note, print_table};
 use crate::prompt;
 
@@ -100,10 +101,7 @@ impl Context {
     /// Uses the given application, then `--app`, then the linked one.
     pub async fn app(&self, id_or_name: Option<String>) -> Result<AppScope> {
         let Some(app) = id_or_name.or_else(|| self.app_option()) else {
-            let project = self
-                .store
-                .project()?
-                .context("This directory isn't linked to an application. Run `fetan link`.")?;
+            let project = self.store.project()?.ok_or(CliError::NotLinked)?;
             return Ok(AppScope {
                 api: self.team().await?,
                 id: project.application_id,
@@ -147,10 +145,7 @@ impl Context {
         if self.globals.yes {
             return Ok(());
         }
-        ensure!(
-            io::stdin().is_terminal(),
-            "Pass --yes to confirm in non-interactive mode."
-        );
+        ensure!(io::stdin().is_terminal(), CliError::ConfirmationRequired);
         let confirmed = dialoguer::Confirm::new()
             .with_prompt(question.to_string())
             .default(false)

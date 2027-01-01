@@ -1,5 +1,5 @@
 use reqwest::StatusCode;
-use serde_json::Value;
+use serde_json::{Value, json};
 use thiserror::Error;
 
 /// Exits without a message because a child process, remote shell or signal already chose the code.
@@ -7,12 +7,48 @@ use thiserror::Error;
 #[error("exited with status {0}")]
 pub struct SilentExit(pub i32);
 
+/// A failure that scripts and coding agents can tell apart by its code.
+#[derive(Debug, Error)]
+pub enum CliError {
+    #[error("You're not signed in. Run `fetan login`.")]
+    NotSignedIn,
+    #[error("Your session expired. Run `fetan login`.")]
+    SessionExpired,
+    #[error("This directory isn't linked to an application. Run `fetan link`.")]
+    NotLinked,
+    #[error("Pass --yes to confirm in non-interactive mode.")]
+    ConfirmationRequired,
+    #[error("{0}")]
+    InputRequired(String),
+    #[error("{0} was not found.")]
+    NotFound(String),
+    #[error("Couldn't reach Fetan. Check your connection.")]
+    Unreachable,
+    #[error("{0}")]
+    DeploymentFailed(String),
+}
+
+impl CliError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::NotSignedIn => "not_signed_in",
+            Self::SessionExpired => "session_expired",
+            Self::NotLinked => "not_linked",
+            Self::ConfirmationRequired => "confirmation_required",
+            Self::InputRequired(_) => "input_required",
+            Self::NotFound(_) => "not_found",
+            Self::Unreachable => "unreachable",
+            Self::DeploymentFailed(_) => "deployment_failed",
+        }
+    }
+}
+
 /// A failure response from the Fetan API.
 #[derive(Debug, Error)]
 #[error("{message}")]
 pub struct ApiError {
     pub message: String,
-    /// OAuth error code, such as `authorization_pending`.
+    /// Lowercase code, such as `forbidden` or `authorization_pending`.
     pub code: Option<String>,
 }
 
@@ -28,7 +64,21 @@ impl ApiError {
             );
         Self {
             message,
-            code: body["error"].as_str().map(str::to_owned),
+            code: body["code"]
+                .as_str()
+                .or(body["error"].as_str())
+                .map(str::to_ascii_lowercase),
         }
     }
+}
+
+pub fn to_json(err: &anyhow::Error) -> Value {
+    let code = if let Some(err) = err.downcast_ref::<CliError>() {
+        err.code()
+    } else if let Some(err) = err.downcast_ref::<ApiError>() {
+        err.code.as_deref().unwrap_or("api_error")
+    } else {
+        "error"
+    };
+    json!({ "error": { "code": code, "message": format!("{err:#}") } })
 }
