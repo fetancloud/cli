@@ -37,10 +37,9 @@ Run these from the repository root to share the build context. Each app keeps it
 ```sh
 fetan apps create --name portal --dockerfile Dockerfile --target web --json
 fetan apps create --name backend --dockerfile Dockerfile --target api --connect main --json
-fetan deploy --app backend --dir . --wait --json
 ```
 
-Use `apps create` for multiple apps in one directory. It leaves the directory link unchanged. Use a separate `--app` per deployment.
+Use `apps create` for multiple apps in one directory. It leaves the directory link unchanged. Each create starts its first deployment unless you pass `--no-deploy`. Inspect the returned ID with `fetan deployments get <id> --json`. Use a separate `--app` for later deployments.
 
 ## Release a change
 
