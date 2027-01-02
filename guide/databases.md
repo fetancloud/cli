@@ -37,7 +37,17 @@ fetan db connect main --sql "select count(*) from users" --json
 
 Queries are read-only and return 100 rows unless you pass `--limit`. `--write` allows changes, so show the user the statement first. Ask only for the columns you need, because rows can hold personal data.
 
-For a local tool, run `fetan db tunnel main` in the background and connect to the local port it prints. The URL contains credentials, so keep it out of logs. If a connection drops while the tunnel is still listening, reconnect the client on the same port. Check transaction state before repeating any write.
+## Local migrations
+
+Run a trusted command through the tunnel. Fetan passes the local connection URL to that command as `DATABASE_URL`, closes the tunnel when it exits and returns its exit code.
+
+```sh
+fetan db tunnel main -- pnpm drizzle-kit migrate
+```
+
+For a long-running tunnel, `fetan db tunnel main` prints the local host and port. Use `--port-only` for the port or `--json` for both fields. Only `--url` prints a URL containing credentials. Keep it out of logs.
+
+If a connection drops while the tunnel is still listening, reconnect the client on the same port. Check transaction state before repeating any write.
 
 ## Backups
 

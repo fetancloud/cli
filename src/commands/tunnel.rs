@@ -1,5 +1,5 @@
-use std::io;
-use std::net::Ipv4Addr;
+use std::io::{self, IsTerminal};
+use std::net::{Ipv4Addr, SocketAddr};
 use std::pin::pin;
 use std::time::Duration;
 
@@ -7,8 +7,10 @@ use anyhow::{Context as _, Result, anyhow, bail};
 use clap::{Args, value_parser};
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
+use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::process::Command;
 use tokio::task::JoinSet;
 use tokio::time::sleep;
 use tokio_tungstenite::connect_async;
@@ -20,10 +22,10 @@ use tokio_tungstenite::tungstenite::{Error, Message};
 use url::Url;
 
 use crate::api::{self, ApiClient};
-use crate::commands::db::{Credentials, find_database};
+use crate::commands::db::{Credentials, Database, find_database};
 use crate::context::Context;
-use crate::error::{self, ApiError, CliError};
-use crate::output::{print_error, print_json};
+use crate::error::{self, ApiError, CliError, SilentExit};
+use crate::output::print_error;
 use crate::signal::stop_requested;
 
 #[derive(Debug, Args)]
@@ -33,6 +35,15 @@ pub struct TunnelArgs {
     /// Local port to listen on (default: the database's usual port, if it's free)
     #[arg(long, value_parser = value_parser!(u16).range(1..))]
     port: Option<u16>,
+    /// Print only the local port
+    #[arg(long, conflicts_with_all = ["url", "command"])]
+    port_only: bool,
+    /// Print the full local URL, including credentials
+    #[arg(long, conflicts_with = "command")]
+    url: bool,
+    /// Run a command with DATABASE_URL pointing at the tunnel
+    #[arg(last = true, value_name = "COMMAND")]
+    command: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -41,11 +52,11 @@ struct Target {
     token: String,
 }
 
-pub async fn tunnel(ctx: &Context, api: &ApiClient, args: TunnelArgs) -> Result<()> {
+async fn prepare(
+    api: &ApiClient,
+    args: &TunnelArgs,
+) -> Result<(TcpListener, Database, Option<Credentials>)> {
     let database = find_database(api, &args.database).await?;
-    let mut credentials: Credentials = api
-        .get(&["databases", &database.id, "credentials"], ())
-        .await?;
     let default_port = if database.managed_database.engine == "mysql" {
         3306
     } else {
@@ -53,16 +64,69 @@ pub async fn tunnel(ctx: &Context, api: &ApiClient, args: TunnelArgs) -> Result<
     };
     let listener = listen(args.port, default_port).await?;
     let address = listener.local_addr()?;
-    credentials.host = address.ip().to_string();
-    credentials.port = address.port();
-    credentials.url = local_url(&credentials)?;
-    if ctx.globals.json {
-        print_json(&credentials)?;
+    let credentials = if args.url || !args.command.is_empty() {
+        let mut credentials: Credentials = api
+            .get(&["databases", &database.id, "credentials"], ())
+            .await?;
+        credentials.host = address.ip().to_string();
+        credentials.port = address.port();
+        credentials.url = local_url(&credentials)?;
+        Some(credentials)
     } else {
-        println!("{}", credentials.url);
+        None
+    };
+    Ok((listener, database, credentials))
+}
+
+pub async fn tunnel(ctx: &Context, api: &ApiClient, args: TunnelArgs) -> Result<()> {
+    let (listener, database, credentials) = prepare(api, &args).await?;
+    let address = listener.local_addr()?;
+    if let Some(credentials) = credentials {
+        if let Some((program, args)) = args.command.split_first() {
+            let mut child = Command::new(program)
+                .args(args)
+                .env("DATABASE_URL", credentials.url)
+                .kill_on_drop(true)
+                .spawn()
+                .with_context(|| format!("Couldn't run {program}"))?;
+            return tokio::select! {
+                result = serve(ctx, listener, api, database.id) => {
+                    child.kill().await?;
+                    result?;
+                    Err(SilentExit(130).into())
+                }
+                status = child.wait() => {
+                    let status = status?;
+                    if status.success() { Ok(()) }
+                    else { Err(SilentExit(status.code().unwrap_or(1)).into()) }
+                }
+            };
+        }
+        ctx.report(&credentials, &credentials.url)?;
+    } else if args.port_only {
+        ctx.report(json!({"port":address.port()}), address.port())?;
+    } else {
+        ctx.report(endpoint(address), address)?;
+    }
+    if io::stdout().is_terminal() && !args.port_only {
         ctx.note("Press Ctrl+C to close the tunnel.");
     }
+    serve(ctx, listener, api, database.id).await
+}
 
+fn endpoint(address: SocketAddr) -> serde_json::Value {
+    json!({
+        "host": address.ip().to_string(),
+        "port": address.port(),
+    })
+}
+
+async fn serve(
+    ctx: &Context,
+    listener: TcpListener,
+    api: &ApiClient,
+    database_id: String,
+) -> Result<()> {
     let mut connections = JoinSet::<Result<()>>::new();
     let mut stop = pin!(stop_requested());
     loop {
@@ -84,7 +148,7 @@ pub async fn tunnel(ctx: &Context, api: &ApiClient, args: TunnelArgs) -> Result<
             }
             accepted = listener.accept() => match accepted {
                 Ok((socket, _)) => {
-                    connections.spawn(forward(socket, api.clone(), database.id.clone()));
+                    connections.spawn(forward(socket, api.clone(), database_id.clone()));
                 }
                 // Too many open files, for example. Open connections keep working.
                 Err(err) => {
@@ -171,12 +235,58 @@ mod tests {
     use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
 
     use super::*;
+    #[cfg(unix)]
+    use crate::config::Store;
+    #[cfg(unix)]
+    use crate::context::GlobalOptions;
+    use crate::test_server::{Reply, TestServer};
 
     async fn local_connection() -> (TcpStream, TcpStream) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let client = TcpStream::connect(listener.local_addr().unwrap());
         let (client, server) = tokio::join!(client, listener.accept());
         (client.unwrap(), server.unwrap().0)
+    }
+
+    fn database() -> serde_json::Value {
+        json!({
+            "id": "db_1",
+            "name": "main",
+            "status": "ready",
+            "host": "db.internal",
+            "port": 5432,
+            "region": { "code": "fra", "name": "Frankfurt" },
+            "managedDatabase": {
+                "engine": "postgres",
+                "username": "app",
+                "database_name": "app",
+                "deletion_protection": false,
+            },
+        })
+    }
+
+    fn credentials() -> serde_json::Value {
+        json!({
+            "host": "db.internal",
+            "port": 5432,
+            "username": "app",
+            "password": "secret",
+            "database": "app",
+            "url": "postgres://app:secret@db.internal:5432/app?sslmode=require",
+        })
+    }
+
+    #[cfg(unix)]
+    fn context() -> Context {
+        Context {
+            globals: GlobalOptions::default(),
+            store: Store {
+                config_dir: "/tmp".into(),
+                cwd: "/tmp".into(),
+                env_token: None,
+            },
+            api: ApiClient::new("http://127.0.0.1:1/v1").unwrap(),
+        }
     }
 
     #[tokio::test]
@@ -232,5 +342,95 @@ mod tests {
         let mut received = String::new();
         client.read_to_string(&mut received).await.unwrap();
         assert_eq!(received, "hi there");
+    }
+
+    #[tokio::test]
+    async fn only_url_and_child_modes_fetch_credentials() {
+        let server = TestServer::start(|request| match &*request.target {
+            "/v1/databases?limit=100" => Reply::json(200, json!({ "items": [database()] })),
+            "/v1/databases/db_1/credentials" => Reply::json(200, credentials()),
+            other => panic!("Unexpected request {other}"),
+        })
+        .await;
+        let api = ApiClient::new(&server.url("/v1")).unwrap();
+        for (port_only, url, command) in [
+            (false, false, vec![]),
+            (true, false, vec![]),
+            (false, true, vec![]),
+            (false, false, vec!["migrate".into()]),
+        ] {
+            let args = TunnelArgs {
+                database: "main".into(),
+                port: Some(0),
+                port_only,
+                url,
+                command,
+            };
+            let before = server.requests().len();
+            let (listener, _, credentials) = prepare(&api, &args).await.unwrap();
+            let address = listener.local_addr().unwrap();
+            assert_eq!(
+                endpoint(address),
+                json!({"host":"127.0.0.1","port":address.port()})
+            );
+            if url || !args.command.is_empty() {
+                let local: Url = credentials.unwrap().url.parse().unwrap();
+                assert_eq!(local.host_str(), Some("127.0.0.1"));
+                assert_eq!(local.port(), Some(address.port()));
+                assert_eq!(local.query(), None);
+            } else {
+                assert!(credentials.is_none());
+                assert_eq!(server.requests().len(), before + 1);
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn command_gets_a_local_database_url_and_propagates_its_exit_code() {
+        let server = TestServer::start(|request| match &*request.target {
+            "/v1/databases?limit=100" => Reply::json(200, json!({ "items": [database()] })),
+            "/v1/databases/db_1/credentials" => Reply::json(200, credentials()),
+            other => panic!("Unexpected request {other}"),
+        })
+        .await;
+        let api = ApiClient::new(&server.url("/v1")).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        for (code, suffix) in [(0, "ok"), (7, "failed")] {
+            let file = dir.path().join(suffix);
+            let script = r#"case "$DATABASE_URL" in
+                postgres://app:secret@127.0.0.1:*/app) port=${DATABASE_URL%/app}; printf '%s' "${port##*:}" > "$1" ;;
+                *) exit 99 ;;
+            esac
+            exit "$2""#;
+            let args = TunnelArgs {
+                database: "main".into(),
+                port: Some(0),
+                port_only: false,
+                url: false,
+                command: vec![
+                    "sh".into(),
+                    "-c".into(),
+                    script.into(),
+                    "sh".into(),
+                    file.to_string_lossy().into_owned(),
+                    code.to_string(),
+                ],
+            };
+            let result = tunnel(&context(), &api, args).await;
+            match code {
+                0 => result.unwrap(),
+                code => {
+                    let err = result.unwrap_err();
+                    assert_eq!(err.downcast_ref::<SilentExit>().unwrap().0, code);
+                }
+            }
+            let port: u16 = std::fs::read_to_string(&file).unwrap().parse().unwrap();
+            let listener = TcpListener::bind(("127.0.0.1", port)).await.unwrap();
+            drop(listener);
+        }
+        let requests = server.requests();
+        assert_eq!(requests.len(), 4);
+        assert_eq!(requests[1].target, "/v1/databases/db_1/credentials");
     }
 }
