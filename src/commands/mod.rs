@@ -203,7 +203,7 @@ mod tests {
                 ..globals
             },
             store: Store {
-                config_dir: dir.join("config"),
+                config_dir: dir.join(".fetan/config"),
                 cwd: dir.to_owned(),
                 env_token: Some("tok_1".to_owned()),
             },
@@ -282,6 +282,7 @@ mod tests {
         ] {
             let server = TestServer::start(|req| match req.target.as_str() {
                 "/v1/regions" => Reply::json(200, json!([{"id":"reg_1","code":"fra","name":"Frankfurt","status":"active"}])),
+                "/v1/applications/preflight" => Reply::json(200,json!({"available":true})),
                 "/v1/uploads" => Reply::json(200, json!({"url":format!("http://{}/archive",req.headers["host"]),"object":"source.zip","headers":{}})),
                 "/archive" => Reply::new(200, ""),
                 "/v1/applications" => Reply::json(200,json!({"id":"app_1","name":"demo","url":"https://demo.fetan.app","deploymentId":"dep_1"})),
@@ -296,7 +297,11 @@ mod tests {
             )
             .await
             .unwrap();
-            let body = server.requests()[3].json();
+            assert_eq!(
+                server.requests()[1].json(),
+                json!({"name":"demo","subdomain":"demo","type":"service"})
+            );
+            let body = server.requests()[4].json();
             assert_eq!(body["source"]["build"]["builder"], expected);
             assert_eq!(body["subdomain"], "demo");
             let project: Value =
@@ -304,6 +309,56 @@ mod tests {
                     .unwrap();
             assert_eq!(project["applicationId"], "app_1");
         }
+    }
+
+    #[tokio::test]
+    async fn checks_names_before_archiving_and_shares_parallel_uploads() {
+        use std::sync::atomic::AtomicUsize;
+        let size = AtomicUsize::new(0);
+        let expired = std::sync::Arc::new(AtomicBool::new(false));
+        let missing = expired.clone();
+        let server = TestServer::start(move |req| match req.target.as_str() {
+            "/v1/regions" => Reply::json(200, json!([{"id":"reg_1","code":"fra","name":"Frankfurt","status":"active"}])),
+            "/v1/applications/preflight" if req.json()["name"] == "taken" => Reply::json(409,json!({"message":"That name is already taken."})),
+            "/v1/applications/preflight" => Reply::json(200,json!({"available":true})),
+            "/v1/uploads" => Reply::json(200, json!({"url":format!("http://{}/archive",req.headers["host"]),"object":"archives/team_1/arc_1.zip","headers":{}})),
+            "/archive" => {
+                size.store(req.body.len(),Ordering::Relaxed);
+                Reply::new(200,"")
+            }
+            query if query.starts_with("/v1/uploads?") && missing.load(Ordering::Relaxed) => Reply::json(200,json!({"size":null})),
+            query if query.starts_with("/v1/uploads?regionId=reg_1&object=archives%2Fteam_1%2Farc_1.zip") => Reply::json(200,json!({"size":size.load(Ordering::Relaxed)})),
+            "/v1/applications" => Reply::json(200,json!({"id":"app_1","name":req.json()["name"],"url":null,"deploymentId":null})),
+            other => panic!("Unexpected request {other}"),
+        }).await;
+        let dir = tempfile::tempdir().unwrap();
+        let create = async |name: &str| {
+            run(
+                &server,
+                dir.path(),
+                &format!("apps create --name {name} --region fra --json"),
+            )
+            .await
+        };
+        let error = create("taken").await.unwrap_err();
+        assert!(error.to_string().contains("already taken"), "{error}");
+        assert_eq!(server.requests().len(), 2);
+        fs::write(dir.path().join("main"), "first").unwrap();
+        tokio::try_join!(create("api"), create("web"), create("jobs"), create("cron")).unwrap();
+        let uploads = || {
+            server
+                .requests()
+                .iter()
+                .filter(|req| req.method == "PUT")
+                .count()
+        };
+        assert_eq!(uploads(), 1);
+        fs::write(dir.path().join("main"), "other").unwrap();
+        create("changed").await.unwrap();
+        assert_eq!(uploads(), 2);
+        expired.store(true, Ordering::Relaxed);
+        create("expired").await.unwrap();
+        assert_eq!(uploads(), 3);
     }
 
     #[tokio::test]

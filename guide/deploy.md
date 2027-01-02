@@ -7,7 +7,7 @@
 - **Build.** Fetan detects most languages. Pass `--dockerfile <path>` if the project has a Dockerfile it relies on.
 - **Port.** The server must listen on `0.0.0.0`, not `localhost`. Fetan finds the port itself, or pass `--port`.
 - **Files.** Whatever the app writes to disk is gone after the next deployment. Use a bucket for uploads, or a volume if the app needs real files.
-- **Upload.** The whole directory is sent, except `.git` and what `.gitignore` and `.fetanignore` list. Make sure they cover `.env` files and build output.
+- **Upload.** The CLI checks the name and requested hostname before archiving. It reuses the last successful upload from this directory if the archive is unchanged and still available to the same team in the same region. The archive includes the whole directory except `.git` and what `.gitignore` and `.fetanignore` list. Make sure they cover `.env` files and build output.
 
 ## Create one
 
