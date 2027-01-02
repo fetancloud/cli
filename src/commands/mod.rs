@@ -464,6 +464,37 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn rename_preserves_the_previous_hostname_unless_confirmed() {
+        let dir = tempfile::tempdir().unwrap();
+        for (flags, reclaim, drop_old) in [
+            ("", false, false),
+            ("--drop-old", false, true),
+            ("--reclaim", true, false),
+            ("--reclaim --drop-old", true, true),
+        ] {
+            let server = TestServer::start(|req| {
+                assert_eq!(req.method, "PATCH");
+                assert_eq!(req.target, "/v1/applications/app_1/domains/generated");
+                Reply::json(200, json!({"hostname":"next.fetan.app"}))
+            })
+            .await;
+            let cmd = format!("domains rename next --app app_1 --json {flags}");
+            if !flags.is_empty() && !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+                let err = run(&server, dir.path(), &cmd).await.unwrap_err();
+                assert_eq!(to_json(&err)["error"]["code"], "confirmation_required");
+                assert!(server.requests().is_empty());
+            }
+            run(&server, dir.path(), &format!("{cmd} --yes"))
+                .await
+                .unwrap();
+            assert_eq!(
+                server.requests()[0].json(),
+                json!({"subdomain":"next","reclaim":reclaim,"dropOld":drop_old})
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn connects_a_database_without_fetching_its_credentials() {
         let server = TestServer::start(|req| match (req.method.as_str(), req.target.as_str()) {
             ("GET", "/v1/databases?search=main&limit=100") => Reply::json(200, json!({"items":[{"id":"db_2","name":"main-old"},{"id":"db_1","name":"main"}]})),

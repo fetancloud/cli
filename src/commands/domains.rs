@@ -28,12 +28,17 @@ pub enum Command {
         port: Option<u16>,
     },
     /// Change the application's generated fetan.app hostname
+    ///
+    /// The old hostname stays as an extra alias unless --drop-old is set.
     Rename {
         /// New name under fetan.app
         subdomain: String,
         /// Take back a name reserved by a deleted app in this team
         #[arg(long)]
         reclaim: bool,
+        /// Remove the old hostname instead of keeping it as an alias
+        #[arg(long)]
+        drop_old: bool,
     },
     /// Check a domain's DNS
     Verify {
@@ -90,11 +95,19 @@ impl Command {
                     .await?;
                 show_hostname(ctx, domain)
             }
-            Self::Rename { subdomain, reclaim } => {
+            Self::Rename {
+                subdomain,
+                reclaim,
+                drop_old,
+            } => {
                 if reclaim {
                     ctx.confirm(format!("Reclaim {subdomain}.fetan.app? The deleted app will have a different URL if restored."))?;
                 }
-                let body = json!({ "subdomain": subdomain, "reclaim": reclaim });
+                if drop_old {
+                    ctx.confirm("Drop the old fetan.app hostname? It will stop working.")?;
+                }
+                let body =
+                    json!({ "subdomain": subdomain, "reclaim": reclaim, "dropOld": drop_old });
                 let domain = app
                     .api
                     .patch(&["applications", &app.id, "domains", "generated"], body)

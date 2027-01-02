@@ -12,6 +12,8 @@ fetan domains add --subdomain my-portal-alt
 fetan domains ls --json
 ```
 
+Renaming keeps the previous hostname on the same port as an alias. Both names serve the app. The alias counts toward the three Fetan hostnames per app. Update auth callbacks, allowed origins and build-time URLs before removing it. Use `--drop-old` only when the old URL can stop working immediately. This requires confirmation.
+
 Deleted apps reserve their hostnames for seven days. To move a reserved name to another app in the same team, run `fetan domains rename my-portal --reclaim` on the new app. The deleted app gets a different URL if restored.
 
 Keep session cookies host-only. Omit the Domain attribute and use a cookie like `__Host-session` with Secure, HttpOnly and Path=/. Other teams use sibling hosts on fetan.app. Never share cookies across that parent domain or allow every sibling as a trusted origin.
