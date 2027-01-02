@@ -81,32 +81,33 @@ async fn prepare(
 pub async fn tunnel(ctx: &Context, api: &ApiClient, args: TunnelArgs) -> Result<()> {
     let (listener, database, credentials) = prepare(api, &args).await?;
     let address = listener.local_addr()?;
-    if let Some(credentials) = credentials {
-        if let Some((program, args)) = args.command.split_first() {
-            let mut child = Command::new(program)
-                .args(args)
-                .env("DATABASE_URL", credentials.url)
-                .kill_on_drop(true)
-                .spawn()
-                .with_context(|| format!("Couldn't run {program}"))?;
-            return tokio::select! {
-                result = serve(ctx, listener, api, database.id) => {
-                    child.kill().await?;
-                    result?;
-                    Err(SilentExit(130).into())
-                }
-                status = child.wait() => {
-                    let status = status?;
-                    if status.success() { Ok(()) }
-                    else { Err(SilentExit(status.code().unwrap_or(1)).into()) }
-                }
-            };
-        }
-        ctx.report(&credentials, &credentials.url)?;
-    } else if args.port_only {
-        ctx.report(json!({"port":address.port()}), address.port())?;
-    } else {
-        ctx.report(endpoint(address), address)?;
+    if let (Some(credentials), Some((program, command_args))) =
+        (&credentials, args.command.split_first())
+    {
+        let mut child = Command::new(program)
+            .args(command_args)
+            .env("DATABASE_URL", &credentials.url)
+            .kill_on_drop(true)
+            .spawn()
+            .with_context(|| format!("Couldn't run {program}"))?;
+        return tokio::select! {
+            result = serve(ctx, listener, api, database.id) => {
+                child.kill().await?;
+                result?;
+                Err(SilentExit(130).into())
+            }
+            status = child.wait() => {
+                let status = status?;
+                if status.success() { Ok(()) }
+                // No code means a signal ended it, usually the same Ctrl+C.
+                else { Err(SilentExit(status.code().unwrap_or(130)).into()) }
+            }
+        };
+    }
+    match credentials {
+        Some(credentials) => ctx.report(&credentials, &credentials.url)?,
+        None if args.port_only => ctx.report(json!({"port": address.port()}), address.port())?,
+        None => ctx.report(endpoint(address), address)?,
     }
     if io::stdout().is_terminal() && !args.port_only {
         ctx.note("Press Ctrl+C to close the tunnel.");
