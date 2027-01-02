@@ -52,7 +52,7 @@ Keep secrets out of your output, the code and Git. Many commands print them, inc
 - `--json` prints the result to stdout. A failure goes to stderr as `{"error":{"code","message"}}`, and the message usually names the fix. A mistyped command exits with 2 and prints plain text.
 - Nobody can answer a prompt for you, so pass every choice as a flag. `input_required` means one is missing.
 - `--app <app>` works on an app without linking it, and `--team <id>` picks a team. Check them before a change, because a linked directory can point to production.
-- `fetan logs --follow`, `fetan db tunnel <database>`, `fetan pulse debug <app>` and a shell run until they're stopped. Run them in the background, or not at all.
+- `fetan logs --follow`, `fetan db tunnel <database>`, `fetan pulse debug <app>` and a shell run until they're stopped. For a migration, run `fetan db tunnel <database> -- <command>` to pass a local `DATABASE_URL` directly to the child process. A standalone tunnel prints the host and port by default. Keep `--url` output private.
 
 ## Install and sign in
 
@@ -67,7 +67,7 @@ If the user isn't signed in (`not_signed_in` or `session_expired`), run `fetan l
 
 ## Git deployments
 
-Run `fetan integrations ls --json` to find accounts shared with the team. Use `fetan integrations repos --installation <id> --json` and `fetan integrations branches --installation <id> --repository <owner/repo> --json` to check the source. Switch with `fetan apps source <app> --git <owner/repo> --installation <id> --branch main --root / --json`. Add `--no-deploy` to save without deploying immediately. Check `application.last_skipped_push` in `fetan apps status --json` if a push didn't deploy.
+Run `fetan integrations ls --json` to find accounts shared with the team. Use `fetan integrations repos --installation <id> --json` and `fetan integrations branches --installation <id> --repository <owner/repo> --json` to check the source. Switch with `fetan apps source <app> --git <owner/repo> --installation <id> --branch main --root / --json`. Use `--wait` to follow that deployment or `--no-deploy` to save without deploying. Starting a separate deploy can cancel the first one. If it does, inspect `error.cancellation.replacement`. Repeat `--watch 'apps/api/**'` for each pattern relative to the configured root. Setting watch paths alone does not deploy. Check `application.last_skipped_push` in `fetan apps status --json` if a push didn't deploy.
 
 ## What needs the console
 
