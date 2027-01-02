@@ -85,6 +85,8 @@ fetan apps source my-app --git acme/shop --branch main --root / --target backend
 
 The CLI checks repository and branch access before saving. If several accounts could match, add `--installation inst_123`. A new repository uses its default branch unless you pass `--branch`. Use `--root /` for the repository root. A target uses the configured Dockerfile or `Dockerfile` if there isn't one.
 
+Add `--wait` to follow the deployment started by the source change. Running a separate `fetan deploy` starts another deployment and can cancel the first one. If a deployment is replaced, the wait exits with an error. Check `error.cancellation.replacement` in JSON for the replacement ID, trigger and commit.
+
 Switching from an upload or image enables automatic deployments. Switching between Git repositories keeps auto-deploy and watch paths. Check them after the switch. `--no-deploy` skips only the initial deployment.
 
 To build only when the app or a shared dependency changes, include every pattern in one command. Quote globs to keep your shell from expanding them.

@@ -362,6 +362,41 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn source_wait_tracks_the_patch_and_reports_its_replacement() {
+        for status in ["live", "canceled"] {
+            let server = TestServer::start(move |req| match (req.method.as_str(), req.target.as_str()) {
+                ("GET","/v1/applications/app_1") => Reply::json(200, service_app("app_1", "demo", json!({"type":"image"}))),
+                ("PATCH","/v1/applications/app_1") => Reply::json(200,json!({"deploymentId":"dep_1"})),
+                ("GET","/v1/deployments/dep_1") => Reply::json(200,json!({"id":"dep_1","status":status,
+                    "cancellation": (status=="canceled").then(||json!({"cause":"replacement","replacement":{"id":"dep_2","trigger":"push","commit":{"sha":"abc123456","branch":"main"}}}))})),
+                ("GET","/v1/applications/app_1/instances") => Reply::json(200,json!([{"status":"running"}])),
+                other => panic!("Unexpected request {other:?}"),
+            }).await;
+            let dir = tempfile::tempdir().unwrap();
+            let result = run(
+                &server,
+                dir.path(),
+                "apps source app_1 --image nginx --wait --json",
+            )
+            .await;
+            if status == "live" {
+                result.unwrap();
+                assert_eq!(server.requests().len(), 4);
+            } else {
+                let error = to_json(&result.unwrap_err());
+                assert_eq!(error["error"]["deploymentId"], "dep_1");
+                assert_eq!(error["error"]["cancellation"]["replacement"]["id"], "dep_2");
+                assert!(
+                    error["error"]["message"]
+                        .as_str()
+                        .unwrap()
+                        .contains("dep_2 · push · main@abc1234")
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn switches_source_and_keeps_the_build_settings() {
         let build = json!({"command":"make","builder":{"type":"dockerfile","path":"Dockerfile"}});
         let git = json!({
