@@ -51,19 +51,28 @@ pub async fn deploy(ctx: &Context, args: DeployArgs) -> Result<()> {
         return ctx.report(json!({ "deploymentId": id, "applicationId": app.id }), &id);
     }
 
+    follow(ctx, &scope, &app, &id, wait).await
+}
+
+pub(super) async fn follow(
+    ctx: &Context,
+    scope: &AppScope,
+    app: &Application,
+    id: &str,
+    wait: bool,
+) -> Result<()> {
     ctx.note(format!("Deploying {} ({id})", app.name));
-    let deployment =
-        wait_until_live(ctx, &scope, &id)
+    let deployment = wait_until_live(ctx, scope, id)
+        .await
+        .with_context(|| DeploymentContext {
+            id: id.to_owned(),
+            stage: "rollout",
+        })?;
+    if wait && app.application.kind != "static" {
+        wait_for_instance(ctx, scope, app)
             .await
             .with_context(|| DeploymentContext {
-                id: id.clone(),
-                stage: "rollout",
-            })?;
-    if wait {
-        wait_for_instance(ctx, &scope, &app)
-            .await
-            .with_context(|| DeploymentContext {
-                id: id.clone(),
+                id: id.to_owned(),
                 stage: "startup",
             })?;
     }
@@ -151,10 +160,9 @@ async fn wait_until_live(ctx: &Context, scope: &AppScope, id: &str) -> Result<Va
                 match &*deployment.status {
                     "live" => return Ok(response),
                     status @ ("failed" | "canceled" | "superseded") => {
-                        let message = deployment
-                            .error
-                            .unwrap_or_else(|| format!("Deployment {status}."));
-                        bail!(CliError::DeploymentFailed(message));
+                        let message = deployment.cancellation.as_ref().map(ToString::to_string)
+                            .or(deployment.error).unwrap_or_else(|| format!("Deployment {status}."));
+                        bail!(CliError::DeploymentFailed {message, cancellation:deployment.cancellation});
                     }
                     _ => {}
                 }

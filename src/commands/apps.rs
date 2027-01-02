@@ -174,6 +174,9 @@ pub struct SourceArgs {
     /// Build command
     #[arg(long)]
     build_command: Option<String>,
+    /// Wait for this deployment and a running instance
+    #[arg(short, long, conflicts_with = "no_deploy")]
+    wait: bool,
     /// Save the change without starting a deployment
     #[arg(long)]
     no_deploy: bool,
@@ -543,7 +546,11 @@ async fn change_source(ctx: &Context, args: SourceArgs) -> Result<()> {
         && !args.no_dockerfile
         && args.build_command.is_none()
         && (args.clear_watch || !args.watch.is_empty());
-    let mut source = app.application.source;
+    anyhow::ensure!(
+        !watch_only || !args.wait,
+        "Watch paths alone do not start a deployment. Omit --wait."
+    );
+    let mut source = app.application.source.clone();
     if let Some(image) = args.image {
         let mut next = image_source(&image);
         if let Some(credential) = source.get("credential_id") {
@@ -606,6 +613,12 @@ async fn change_source(ctx: &Context, args: SourceArgs) -> Result<()> {
     }
     let body = json!({ "source": source, "deploy": !args.no_deploy && !watch_only });
     let response: Value = scope.api.patch(&["applications", &app.id], body).await?;
+    if args.wait {
+        let id = Updated::deserialize(&response)?
+            .deployment_id
+            .context("Source updated without a deployment. Check `fetan apps status`.")?;
+        return super::deploy::follow(ctx, &scope, &app, &id, true).await;
+    }
     ctx.show(response, |updated: Updated| {
         match updated.deployment_id {
             Some(id) => println!("Updated {}. Deploying {id}.", app.name),

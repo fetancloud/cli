@@ -105,7 +105,51 @@ pub struct Deployment {
     pub id: String,
     pub status: String,
     pub error: Option<String>,
+    pub cancellation: Option<Cancellation>,
     pub build: Option<Build>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(tag = "cause", rename_all = "snake_case")]
+pub enum Cancellation {
+    User,
+    Replacement { replacement: Option<Replacement> },
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct Replacement {
+    id: String,
+    trigger: String,
+    commit: Option<Commit>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct Commit {
+    branch: Option<String>,
+    sha: String,
+}
+
+impl std::fmt::Display for Cancellation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let next = match self {
+            Self::User => return f.write_str("Canceled by user"),
+            Self::Replacement { replacement: None } => {
+                return f.write_str("Replaced by a newer deployment");
+            }
+            Self::Replacement {
+                replacement: Some(next),
+            } => next,
+        };
+        write!(f, "Replaced by {} · {}", next.id, next.trigger)?;
+        if let Some(commit) = &next.commit {
+            write!(f, " · ")?;
+            if let Some(branch) = &commit.branch {
+                write!(f, "{branch}@")?;
+            }
+            write!(f, "{:.7}", commit.sha)?;
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Deserialize)]

@@ -34,8 +34,11 @@ pub enum CliError {
     Unreachable,
     #[error("The request to Fetan timed out.")]
     Timeout,
-    #[error("{0}")]
-    DeploymentFailed(String),
+    #[error("{message}")]
+    DeploymentFailed {
+        message: String,
+        cancellation: Option<crate::api::Cancellation>,
+    },
 }
 
 impl CliError {
@@ -50,7 +53,7 @@ impl CliError {
             Self::NotFound(_) => "not_found",
             Self::Unreachable => "unreachable",
             Self::Timeout => "timeout",
-            Self::DeploymentFailed(_) => "deployment_failed",
+            Self::DeploymentFailed { .. } => "deployment_failed",
         }
     }
 }
@@ -125,6 +128,13 @@ pub fn to_json(err: &anyhow::Error) -> Value {
         if let Some(reason) = &api.reason {
             error["reason"] = reason.as_str().into();
         }
+    }
+    if let Some(CliError::DeploymentFailed {
+        cancellation: Some(reason),
+        ..
+    }) = err.downcast_ref::<CliError>()
+    {
+        error["cancellation"] = json!(reason);
     }
     if let Some(deployment) = err.downcast_ref::<DeploymentContext>() {
         error["deploymentId"] = deployment.id.clone().into();

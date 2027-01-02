@@ -57,6 +57,7 @@ struct DeploymentDetails {
     deployment: Deployment,
     url: Option<String>,
     error: Option<String>,
+    cancellation: Option<crate::api::Cancellation>,
     build: Option<Build>,
 }
 
@@ -111,7 +112,15 @@ async fn get(ctx: &Context, id: &str) -> Result<()> {
             ("commit", or_dash(deployment.commit_sha)),
             ("url", or_dash(details.url)),
             ("build", or_dash(details.build.map(|build| build.id))),
-            ("error", or_dash(details.error)),
+            (
+                "error",
+                or_dash(
+                    details
+                        .cancellation
+                        .map(|c| c.to_string())
+                        .or(details.error),
+                ),
+            ),
             ("created", deployment.created_at),
         ])
     })
