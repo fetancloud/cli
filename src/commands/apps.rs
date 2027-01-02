@@ -10,7 +10,7 @@ use tokio::fs::File;
 use crate::api::{
     ApiClient, Application, ApplicationConfig, Hostnames, Named, Page, PresignedUpload, pick_region,
 };
-use crate::archive::{UploadCache, create_archive};
+use crate::archive::Archive;
 use crate::commands::{SIZES, connections, integrations};
 use crate::context::Context;
 use crate::error::{CliError, transient_gateway_error};
@@ -464,17 +464,15 @@ pub async fn upload_source(
         target: PresignedUpload,
     }
 
-    let archive = create_archive(dir)?;
-    let size = archive.as_file().metadata()?.len();
     let team = api.team_id.as_deref().context("Missing upload team")?;
-    let mut cache = UploadCache::open(
+    let archive = Archive::prepare(
         &ctx.store.config_dir,
         dir,
         [api.base_url.as_str(), team, region_id],
-        &archive,
     )
     .await?;
-    if let Some(object) = cache.previous()? {
+    let size = archive.size;
+    if let Some(object) = &archive.previous {
         #[derive(Deserialize)]
         struct ArchiveInfo {
             size: Option<u64>,
@@ -487,15 +485,15 @@ pub async fn upload_source(
             .await?;
         if info.size == Some(size) {
             ctx.note("Reusing uploaded source");
-            return Ok(object);
+            return Ok(object.clone());
         }
     }
     ctx.note(format!("Uploading {}", format_bytes(size)));
     let body = json!({ "regionId": region_id, "filename": "source.zip", "size": size });
     let upload: Upload = api.post(&["uploads"], body).await?;
-    api.upload(&upload.target, File::open(archive.path()).await?)
+    api.upload(&upload.target, File::from_std(archive.file.reopen()?))
         .await?;
-    cache.record(&upload.object)?;
+    archive.record(&upload.object)?;
     Ok(upload.object)
 }
 

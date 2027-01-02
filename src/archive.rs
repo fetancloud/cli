@@ -9,62 +9,66 @@ use tempfile::NamedTempFile;
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
-/// Remember only the last successful object per directory, API, team and region.
-/// Parallel creates share the lock through the PUT, never the presigned URL.
-pub struct UploadCache {
-    file: File,
+/// A prepared ZIP holds its cache entry locked through the upload. Parallel
+/// creates can then use the object recorded by the first successful PUT.
+pub struct Archive {
+    pub file: NamedTempFile,
+    pub size: u64,
+    pub previous: Option<String>,
+    cache: File,
     digest: String,
 }
 
-impl UploadCache {
-    pub async fn open(
-        config: &Path,
-        dir: &Path,
-        scope: [&str; 3],
-        archive: &NamedTempFile,
-    ) -> Result<Self> {
-        let mut hasher = Sha256::new();
-        io::copy(&mut File::open(archive.path())?, &mut hasher)?;
-        let digest = format!("{:x}", hasher.finalize());
-        let mut key = Sha256::new();
-        key.update(serde_json::to_vec(&scope)?);
-        key.update(dir.canonicalize()?.as_os_str().as_encoded_bytes());
-        let cache = config.join("uploads");
-        fs::create_dir_all(&cache)?;
-        let path = cache.join(format!("{:x}", key.finalize()));
-        let file = tokio::task::spawn_blocking(move || -> io::Result<File> {
-            let file = File::options()
+impl Archive {
+    pub async fn prepare(config: &Path, dir: &Path, scope: [&str; 3]) -> Result<Self> {
+        let cache_dir = config.join("uploads");
+        let dir = dir.to_owned();
+        let scope = serde_json::to_vec(&scope)?;
+        tokio::task::spawn_blocking(move || {
+            let file = create_archive(&dir)?;
+            let mut hasher = Sha256::new();
+            let size = io::copy(&mut file.reopen()?, &mut hasher)?;
+            let digest = format!("{:x}", hasher.finalize());
+
+            let key = Sha256::new()
+                .chain_update(scope)
+                .chain_update(dir.canonicalize()?.as_os_str().as_encoded_bytes())
+                .finalize();
+            fs::create_dir_all(&cache_dir)?;
+            let mut cache = File::options()
                 .read(true)
                 .write(true)
                 .create(true)
                 .truncate(false)
-                .open(path)?;
-            file.lock()?;
-            Ok(file)
+                .open(cache_dir.join(format!("{key:x}")))?;
+            cache.lock()?;
+            let mut entry = String::new();
+            cache.read_to_string(&mut entry)?;
+            let previous = entry
+                .split_once(' ')
+                .filter(|(stored, _)| *stored == digest)
+                .map(|(_, object)| object.to_owned());
+            Ok(Self {
+                file,
+                size,
+                previous,
+                cache,
+                digest,
+            })
         })
-        .await??;
-        Ok(Self { file, digest })
+        .await?
     }
 
-    pub fn previous(&mut self) -> Result<Option<String>> {
-        let mut entry = String::new();
-        self.file.read_to_string(&mut entry)?;
-        Ok(entry
-            .split_once(' ')
-            .filter(|(digest, _)| *digest == self.digest)
-            .map(|(_, object)| object.to_owned()))
-    }
-
-    pub fn record(&mut self, object: &str) -> Result<()> {
-        self.file.rewind()?;
-        self.file.set_len(0)?;
-        write!(self.file, "{} {object}", self.digest)?;
+    pub fn record(mut self, object: &str) -> Result<()> {
+        self.cache.rewind()?;
+        self.cache.set_len(0)?;
+        write!(self.cache, "{} {object}", self.digest)?;
         Ok(())
     }
 }
 
 /// Zips a directory on disk, without `.git`, `.fetan` and what `.gitignore` and `.fetanignore` list.
-pub fn create_archive(root: &Path) -> Result<NamedTempFile> {
+fn create_archive(root: &Path) -> Result<NamedTempFile> {
     let mut zip = ZipWriter::new(NamedTempFile::new()?);
     let mut empty = true;
     for entry in source_files(root) {
