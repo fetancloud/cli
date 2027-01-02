@@ -113,7 +113,7 @@ pub struct Deployment {
 #[serde(tag = "cause", rename_all = "snake_case")]
 pub enum Cancellation {
     User,
-    Replacement { replacement: Option<Replacement> },
+    Replacement { replacement: Replacement },
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -133,12 +133,7 @@ impl std::fmt::Display for Cancellation {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let next = match self {
             Self::User => return f.write_str("Canceled by user"),
-            Self::Replacement { replacement: None } => {
-                return f.write_str("Replaced by a newer deployment");
-            }
-            Self::Replacement {
-                replacement: Some(next),
-            } => next,
+            Self::Replacement { replacement } => replacement,
         };
         write!(f, "Replaced by {} · {}", next.id, next.trigger)?;
         if let Some(commit) = &next.commit {
