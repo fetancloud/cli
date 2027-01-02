@@ -315,6 +315,8 @@ mod tests {
         });
         let mut staged = git.clone();
         staged["build"]["builder"]["target"] = "web".into();
+        let mut watched = git.clone();
+        watched["watch_paths"] = json!(["src/**", "shared/**"]);
         let image =
             json!({"type":"image","image":"ghcr.io/acme/shop","tag":"1","credential_id":"cred_1"});
         for (args, current, expected, deploy) in [
@@ -343,6 +345,13 @@ mod tests {
                 false,
             ),
             ("--dockerfile Dockerfile --target web", &git, staged, true),
+            (
+                "--watch src/** --watch shared/**",
+                &git,
+                watched.clone(),
+                false,
+            ),
+            ("--clear-watch", &watched, git.clone(), false),
         ] {
             let app = service_app("app_1", "demo", current.clone());
             let server = TestServer::start(move |req| match (req.method.as_str(), req.target.as_str()) {
@@ -442,7 +451,7 @@ mod tests {
         let services = ["backend", "web", "worker", "cron", "mail"];
         for name in services {
             let cmd = format!(
-                "apps source {name} --git acme/shop --root / --target {name} --branch release --json"
+                "apps source {name} --git acme/shop --root / --target {name} --branch release --watch apps/{name}/** --watch shared/** --json"
             );
             run(&server, dir.path(), &cmd).await.unwrap();
         }
@@ -472,7 +481,7 @@ mod tests {
                     "source": {
                         "type": "git", "installation_id": "inst_org", "provider": "github",
                         "repository": "acme/shop", "branch": "release",
-                        "auto_deploy": true, "watch_paths": [], "root_dir": "",
+                        "auto_deploy": true, "watch_paths": [format!("apps/{name}/**"), "shared/**"], "root_dir": "",
                         "build": { "command": "make", "builder": { "type": "dockerfile", "path": "deploy/Dockerfile", "target": name } },
                     },
                 })

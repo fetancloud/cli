@@ -131,7 +131,7 @@ pub struct ScaleArgs {
 #[derive(Debug, Args)]
 #[command(group(
     ArgGroup::new("change")
-        .args(["image", "dir", "git", "target", "dockerfile", "no_dockerfile", "build_command"])
+        .args(["image", "dir", "git", "target", "dockerfile", "no_dockerfile", "build_command", "watch", "clear_watch"])
         .required(true)
         .multiple(true)
 ))]
@@ -156,6 +156,12 @@ pub struct SourceArgs {
     /// Project directory in the repository (/ for the repository root)
     #[arg(long, requires = "git")]
     root: Option<String>,
+    /// Replace Git watch paths with these root-relative globs (repeatable)
+    #[arg(long, conflicts_with_all = ["dir", "image", "clear_watch"], value_name = "GLOB", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+    watch: Vec<String>,
+    /// Deploy on every push to the configured Git branch
+    #[arg(long, conflicts_with_all = ["dir", "image"])]
+    clear_watch: bool,
     /// Build with this Dockerfile
     #[arg(long)]
     dockerfile: Option<String>,
@@ -499,6 +505,12 @@ async fn change_source(ctx: &Context, args: SourceArgs) -> Result<()> {
 
     let scope = ctx.app(args.id).await?;
     let app = scope.get().await?;
+    let watch_only = args.git.is_none()
+        && args.target.is_none()
+        && args.dockerfile.is_none()
+        && !args.no_dockerfile
+        && args.build_command.is_none()
+        && (args.clear_watch || !args.watch.is_empty());
     let mut source = app.application.source;
     if let Some(image) = args.image {
         let mut next = image_source(&image);
@@ -553,11 +565,19 @@ async fn change_source(ctx: &Context, args: SourceArgs) -> Result<()> {
             .map_or(root, |dir| dir.trim().trim_matches('/').into());
         source["build"] = build;
     }
-    let body = json!({ "source": source, "deploy": !args.no_deploy });
+    if args.clear_watch || !args.watch.is_empty() {
+        anyhow::ensure!(
+            source["type"] == "git",
+            "Watch paths require a Git source. Add --git OWNER/REPO."
+        );
+        source["watch_paths"] = json!(args.watch);
+    }
+    let body = json!({ "source": source, "deploy": !args.no_deploy && !watch_only });
     let response: Value = scope.api.patch(&["applications", &app.id], body).await?;
     ctx.show(response, |updated: Updated| {
         match updated.deployment_id {
             Some(id) => println!("Updated {}. Deploying {id}.", app.name),
+            None if watch_only => println!("Updated watch paths for {}.", app.name),
             None => println!("Updated {}. Applies on the next deployment.", app.name),
         }
         Ok(())

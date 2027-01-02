@@ -87,6 +87,15 @@ The CLI checks repository and branch access before saving. If several accounts c
 
 Switching from an upload or image enables automatic deployments. Switching between Git repositories keeps auto-deploy and watch paths. Check them after the switch. `--no-deploy` skips only the initial deployment.
 
+To build only when the app or a shared dependency changes, include every pattern in one command. Quote globs to keep your shell from expanding them.
+
+```sh
+fetan apps source my-app --watch 'apps/api/**' --watch 'packages/shared/**'
+fetan apps source my-app --clear-watch
+```
+
+Paths are relative to the configured root. Use `--root /` with `--git` to watch multiple directories across a repository. Watch flags alone update the next push without deploying. Clearing them makes every push to the configured branch eligible again.
+
 ## Run and resize
 
 ```sh
