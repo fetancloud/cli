@@ -1,6 +1,6 @@
 [package]
 name = "fetan"
-version = "0.2.5"
+version = "0.2.6"
 edition = "2024"
 rust-version = "1.89"
 description = "Deploy and operate Fetan applications, databases, storage, and edge services from your terminal."
