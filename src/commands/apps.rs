@@ -10,7 +10,7 @@ use tokio::fs::File;
 use crate::api::{
     ApiClient, Application, ApplicationConfig, Hostnames, Named, Page, PresignedUpload, pick_region,
 };
-use crate::archive::create_archive;
+use crate::archive::{UploadCache, create_archive};
 use crate::commands::{SIZES, connections, integrations};
 use crate::context::Context;
 use crate::error::{CliError, transient_gateway_error};
@@ -358,6 +358,13 @@ pub async fn create(ctx: &Context, api: &ApiClient, args: CreateArgs) -> Result<
     let command = shell_words::split(&args.command.unwrap_or_default())
         .context("--command has an unclosed quote")?;
     let region = pick_region(api, args.region.as_deref()).await?;
+    if args.image.is_none() {
+        let mut check = json!({"name": name, "type": args.kind});
+        if let Some(subdomain) = &args.subdomain {
+            check["subdomain"] = subdomain.clone().into();
+        }
+        let _: Value = api.post(&["applications", "preflight"], check).await?;
+    }
     let connections = match args.connect {
         Some(database) => vec![
             json!({"targetId": connections::resolve(api, &database, false).await?, "prefix":"DATABASE"}),
@@ -456,11 +463,36 @@ pub async fn upload_source(
 
     let archive = create_archive(dir)?;
     let size = archive.as_file().metadata()?.len();
+    let team = api.team_id.as_deref().context("Missing upload team")?;
+    let mut cache = UploadCache::open(
+        &ctx.store.config_dir,
+        dir,
+        [api.base_url.as_str(), team, region_id],
+        &archive,
+    )
+    .await?;
+    if let Some(object) = cache.previous()? {
+        #[derive(Deserialize)]
+        struct ArchiveInfo {
+            size: Option<u64>,
+        }
+        let info: ArchiveInfo = api
+            .get(
+                &["uploads"],
+                [("regionId", region_id), ("object", object.as_str())],
+            )
+            .await?;
+        if info.size == Some(size) {
+            ctx.note("Reusing uploaded source");
+            return Ok(object);
+        }
+    }
     ctx.note(format!("Uploading {}", format_bytes(size)));
     let body = json!({ "regionId": region_id, "filename": "source.zip", "size": size });
     let upload: Upload = api.post(&["uploads"], body).await?;
     api.upload(&upload.target, File::open(archive.path()).await?)
         .await?;
+    cache.record(&upload.object)?;
     Ok(upload.object)
 }
 
